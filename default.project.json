@@ -153,6 +153,11 @@
         }
       }
     },
-    "SoundService": {}
+    "SoundService": {},
+    "VoiceChatService": {
+      "$properties": {
+        "EnableDefaultVoice": true
+      }
+    }
   }
 }

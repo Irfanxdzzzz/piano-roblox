@@ -102,6 +102,14 @@ Config.PIANO_NOTES = {
 	{ Name = "C5", SoundId = "rbxassetid://78882214597871" },
 }
 
+-- Background music. Put Roblox audio asset ids here (rbxassetid://...) to
+-- play your own tracks in a loop. While this list is empty the game plays a
+-- calm gamelan-style melody built from the piano notes above.
+Config.MUSIC = {
+	Tracks = {} :: { string },
+	Volume = 0.35,
+}
+
 -- Key Landmark Positions across the 3 Zones
 Config.POSITIONS = {
 	-- Zone A: Sunset Meadow Valley

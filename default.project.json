@@ -45,11 +45,6 @@
       "SpawnLocation": {
         "$className": "SpawnLocation",
         "$properties": {
-          "Position": [
-            0,
-            52.6,
-            260
-          ],
           "Size": [
             14,
             1,

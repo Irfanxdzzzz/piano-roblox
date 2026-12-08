@@ -8,6 +8,15 @@ on:
       - 'src/**'
       - 'assets/**'
       - 'default.project.json'
+      - 'tools/publish.py'
+      - '.github/workflows/deploy.yml'
+
+concurrency:
+  group: deploy-roblox
+  cancel-in-progress: false
+
+env:
+  ROJO_VERSION: 7.5.1
 
 jobs:
   deploy:
@@ -15,19 +24,51 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Install Rojo
+      - name: Check ROBLOX_API_KEY secret
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
         run: |
-          curl -fsSL -o rojo.zip https://github.com/rojo-rbx/rojo/releases/download/v7.5.1/rojo-rbx-7.5.1-linux.zip
-          unzip -o rojo.zip
-          chmod +x rojo
+          if [ -z "$ROBLOX_API_KEY" ]; then
+            echo "::error::Repo secret ROBLOX_API_KEY is empty. Add it under Settings > Secrets and variables > Actions."
+            exit 1
+          fi
+
+      - name: Cache Rojo binary
+        id: rojo-cache
+        uses: actions/cache@v4
+        with:
+          path: .rojo-bin
+          key: rojo-${{ env.ROJO_VERSION }}-${{ runner.os }}
+
+      - name: Install Rojo
+        if: steps.rojo-cache.outputs.cache-hit != 'true'
+        run: |
+          set -e
+          mkdir -p .rojo-bin
+          base="https://github.com/rojo-rbx/rojo/releases/download/v${ROJO_VERSION}"
+          for name in "rojo-${ROJO_VERSION}-linux-x86_64.zip" "rojo-${ROJO_VERSION}-linux.zip"; do
+            if curl -fsSL -o rojo.zip "$base/$name"; then
+              unzip -o rojo.zip -d .rojo-bin
+              break
+            fi
+          done
+          if [ ! -x .rojo-bin/rojo ]; then
+            echo "No prebuilt Linux Rojo $ROJO_VERSION, building with cargo..."
+            cargo install rojo --version "$ROJO_VERSION" --locked --root .rojo-cargo
+            cp .rojo-cargo/bin/rojo .rojo-bin/rojo
+          fi
+          chmod +x .rojo-bin/rojo
+
+      - name: Rojo version
+        run: ./.rojo-bin/rojo --version
 
       - name: Reassemble trees.rbxmx (stored split in two parts)
         run: cat assets/trees.rbxmx.part1 assets/trees.rbxmx.part2 > assets/trees.rbxmx
 
       - name: Build place
-        run: ./rojo build default.project.json --output place.rbxlx
+        run: ./.rojo-bin/rojo build default.project.json --output place.rbxl
 
       - name: Publish to Roblox (ANOMALY RUSH)
         env:
           ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
-        run: python3 tools/publish.py 9526313082 106831911604720 place.rbxlx
+        run: python3 tools/publish.py 9526313082 106831911604720 place.rbxl

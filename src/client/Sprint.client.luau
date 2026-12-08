@@ -33,7 +33,7 @@ gui.Parent = playerGui
 local button = Instance.new("ImageButton")
 button.Name = "SprintButton"
 button.AnchorPoint = Vector2.new(0.5, 0.5)
-button.BackgroundColor3 = Color3.fromRGB(28, 22, 16)
+button.BackgroundColor3 = Color3.new(1, 1, 1) -- the UIGradient supplies the colour
 button.BackgroundTransparency = 0.25
 button.AutoButtonColor = false
 button.Image = ""
@@ -83,12 +83,13 @@ end
 local function refresh()
 	button.Visible = UserInputService.TouchEnabled and not seated
 	local on = sprinting
-	TweenService:Create(button, TweenInfo.new(0.18), { BackgroundTransparency = if on then 0.05 else 0.25 }):Play()
+	TweenService:Create(button, TweenInfo.new(0.18), { BackgroundTransparency = if on then 0 else 0.2 }):Play()
+	TweenService:Create(scale, TweenInfo.new(0.18), { Scale = if on then 1.06 else 1 }):Play()
 	gradient.Color = if on
-		then ColorSequence.new(Color3.fromRGB(232, 150, 62), Color3.fromRGB(150, 76, 30))
+		then ColorSequence.new(Color3.fromRGB(250, 200, 110), Color3.fromRGB(222, 140, 56))
 		else ColorSequence.new(Color3.fromRGB(70, 52, 34), Color3.fromRGB(24, 18, 12))
 	ring.Color = if on then Color3.fromRGB(255, 220, 140) else Color3.fromRGB(214, 170, 92)
-	Icons.recolor(runner, if on then Color3.fromRGB(40, 24, 10) else Color3.fromRGB(255, 236, 204))
+	Icons.recolor(runner, if on then Color3.fromRGB(46, 26, 8) else Color3.fromRGB(255, 236, 204))
 	if humanoid then
 		TweenService:Create(humanoid, TweenInfo.new(0.25), { WalkSpeed = if on then SPRINT_SPEED else WALK_SPEED }):Play()
 	end

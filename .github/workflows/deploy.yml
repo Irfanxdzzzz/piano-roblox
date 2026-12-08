@@ -1,0 +1,33 @@
+name: Deploy to Roblox
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'src/**'
+      - 'assets/**'
+      - 'default.project.json'
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Rojo
+        run: |
+          curl -fsSL -o rojo.zip https://github.com/rojo-rbx/rojo/releases/download/v7.5.1/rojo-rbx-7.5.1-linux.zip
+          unzip -o rojo.zip
+          chmod +x rojo
+
+      - name: Reassemble trees.rbxmx (stored split in two parts)
+        run: cat assets/trees.rbxmx.part1 assets/trees.rbxmx.part2 > assets/trees.rbxmx
+
+      - name: Build place
+        run: ./rojo build default.project.json --output place.rbxlx
+
+      - name: Publish to Roblox (ANOMALY RUSH)
+        env:
+          ROBLOX_API_KEY: ${{ secrets.ROBLOX_API_KEY }}
+        run: python3 tools/publish.py 9526313082 106831911604720 place.rbxlx

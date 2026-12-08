@@ -1,0 +1,2356 @@
+--!strict
+--[[
+	Structures.luau
+	Revision 1: Generates landmark points of interest for all 3 zones:
+	- Zone A: Gentle Windmill, Spawn Hill Shrine & Overlook, Wooden Bridge
+	- Zone B: Lakeside Wooden Dock with moored rowboat, Lakeside Pavilion/Gazebo
+	- Zone C: Expanded Ancient Ruins (Grand Arch, Colonnade, Runic Altar) & High Vista Watchtower
+	- Distant: Floating Sky Islands and Ring of Majestic Mountain Peaks
+]]
+
+local Structures = {}
+local TerrainBuilder = require(script.Parent:WaitForChild("TerrainBuilder"))
+
+local function stoneVariation(name: string, color: Color3): Color3
+	local hash = 0
+	for i = 1, #name do
+		hash = (hash + string.byte(name, i) * i) % 9
+	end
+	local amount = (hash - 4) * 0.012
+	return Color3.new(
+		math.clamp(color.R + amount, 0, 1),
+		math.clamp(color.G + amount, 0, 1),
+		math.clamp(color.B + amount, 0, 1)
+	)
+end
+
+local function createPart(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	cf: CFrame,
+	material: Enum.Material,
+	color: Color3,
+	canCollide: boolean?
+): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Size = size
+	part.CFrame = cf
+	part.Material = material
+	part.Color = if material == Enum.Material.Cobblestone or material == Enum.Material.Slate then stoneVariation(name, color) else color
+	part.Anchored = true
+	part.CanCollide = if canCollide ~= nil then canCollide else true
+	part.CanTouch = false
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.Parent = parent
+	return part
+end
+
+local function createCylinder(
+	parent: Instance,
+	name: string,
+	length: number,
+	diameter: number,
+	cf: CFrame,
+	material: Enum.Material,
+	color: Color3,
+	canCollide: boolean?
+): Part
+	local cylinder = Instance.new("Part")
+	cylinder.Name = name
+	cylinder.Shape = Enum.PartType.Cylinder
+	cylinder.Size = Vector3.new(length, diameter, diameter)
+	cylinder.CFrame = cf
+	cylinder.Material = material
+	cylinder.Color = if material == Enum.Material.Cobblestone or material == Enum.Material.Slate then stoneVariation(name, color) else color
+	cylinder.Anchored = true
+	cylinder.CanCollide = if canCollide ~= nil then canCollide else true
+	cylinder.CanTouch = false
+	cylinder.TopSurface = Enum.SurfaceType.Smooth
+	cylinder.BottomSurface = Enum.SurfaceType.Smooth
+	cylinder.Parent = parent
+	return cylinder
+end
+
+local function createWedge(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	cf: CFrame,
+	material: Enum.Material,
+	color: Color3,
+	canCollide: boolean?
+): WedgePart
+	local wedge = Instance.new("WedgePart")
+	wedge.Name = name
+	wedge.Size = size
+	wedge.CFrame = cf
+	wedge.Material = material
+	wedge.Color = color
+	wedge.Anchored = true
+	wedge.CanCollide = if canCollide ~= nil then canCollide else true
+	wedge.CanTouch = false
+	wedge.TopSurface = Enum.SurfaceType.Smooth
+	wedge.BottomSurface = Enum.SurfaceType.Smooth
+	wedge.Parent = parent
+	return wedge
+end
+
+local function createSeat(
+	parent: Instance,
+	name: string,
+	position: Vector3,
+	color: Color3,
+	material: Enum.Material,
+	rotation: number?
+): Seat
+	local seat = Instance.new("Seat")
+	seat.Name = name
+	seat.Size = Vector3.new(2.2, 0.6, 2.2)
+	seat.CFrame = CFrame.new(position) * CFrame.Angles(0, rotation or 0, 0)
+	seat.Color = color
+	seat.Material = material
+	seat.Anchored = true
+	seat.CanCollide = true
+	seat.CanTouch = true
+	seat.TopSurface = Enum.SurfaceType.Smooth
+	seat.BottomSurface = Enum.SurfaceType.Smooth
+	seat.Parent = parent
+	return seat
+end
+
+local function createBench(parent: Instance, name: string, ground: Vector3, color: Color3, material: Enum.Material, rotation: number?)
+	local yaw = rotation or 0
+	local cf = CFrame.new(ground + Vector3.new(0, 1.0, 0)) * CFrame.Angles(0, yaw, 0)
+		* CFrame.new(0, 0, 0)
+	createPart(parent, name .. "_Back", Vector3.new(7.5, 2.0, 0.5), cf * CFrame.new(0, 1.8, 0.85), material, color)
+	createPart(parent, name .. "_LegL", Vector3.new(0.7, 1.8, 2.0), cf * CFrame.new(-3.0, 0, 0), Enum.Material.Wood, color)
+	createPart(parent, name .. "_LegR", Vector3.new(0.7, 1.8, 2.0), cf * CFrame.new(3.0, 0, 0), Enum.Material.Wood, color)
+	local seat = createSeat(parent, name .. "_Seat", ground + Vector3.new(0, 2.0, 0), color, material, yaw)
+	seat:SetAttribute("SeatingType", "Bench")
+end
+
+--------------------------------------------------------------------------------
+-- 1. ZONE A: GENTLE WINDMILL ON WEST KNOL
+--------------------------------------------------------------------------------
+local function buildWindmill(parent: Instance, config: any)
+	local wmPos = config.POSITIONS.Windmill
+	local palettes = config.PALETTES
+
+	local windmillModel = Instance.new("Model")
+	windmillModel.Name = "Windmill"
+	windmillModel.Parent = parent
+
+	-- Stone Foundation Base (Y: 41.5 to 51.5)
+	createCylinder(
+		windmillModel,
+		"BaseStone",
+		10,
+		24,
+		CFrame.new(wmPos.X, wmPos.Y + 5, wmPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Enum.Material.Cobblestone,
+		palettes.StoneWeathered
+	)
+
+	-- Timber Entrance Door
+	createPart(
+		windmillModel,
+		"Door",
+		Vector3.new(4, 7.5, 0.8),
+		CFrame.new(wmPos.X, wmPos.Y + 3.75, wmPos.Z + 11.6),
+		Enum.Material.WoodPlanks,
+		palettes.WoodDark
+	)
+
+	-- Tower Body (Warm plaster walls, Y: 51.5 to 75.5)
+	createCylinder(
+		windmillModel,
+		"TowerBody",
+		24,
+		19,
+		CFrame.new(wmPos.X, wmPos.Y + 22, wmPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Enum.Material.SmoothPlastic,
+		palettes.PlasterCream
+	)
+
+	-- Timber Framing Vertical Beams
+	local beamCount = 8
+	for i = 1, beamCount do
+		local angle = (i / beamCount) * (math.pi * 2)
+		local bx = wmPos.X + math.cos(angle) * 9.3
+		local bz = wmPos.Z + math.sin(angle) * 9.3
+		createPart(
+			windmillModel,
+			"TimberBeam_" .. i,
+			Vector3.new(1.2, 24, 1.2),
+			CFrame.new(bx, wmPos.Y + 22, bz),
+			Enum.Material.Wood,
+			palettes.WoodBeamDark
+		)
+	end
+
+	-- Wooden Balcony / Observation Gallery (Y: wmPos.Y + 32)
+	createCylinder(
+		windmillModel,
+		"BalconyDeck",
+		1.6,
+		25,
+		CFrame.new(wmPos.X, wmPos.Y + 32, wmPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Enum.Material.WoodPlanks,
+		palettes.WoodPlank
+	)
+
+	-- Balcony Railing Posts
+	for i = 1, 12 do
+		local angle = (i / 12) * (math.pi * 2)
+		local rx = wmPos.X + math.cos(angle) * 11.8
+		local rz = wmPos.Z + math.sin(angle) * 11.8
+		createPart(
+			windmillModel,
+			"RailingPost_" .. i,
+			Vector3.new(0.8, 3.5, 0.8),
+			CFrame.new(rx, wmPos.Y + 34.5, rz),
+			Enum.Material.Wood,
+			palettes.WoodBeamDark
+		)
+	end
+
+	-- Conical Timber Roof (Stepped terracotta discs)
+	createCylinder(
+		windmillModel,
+		"RoofTier1",
+		4,
+		21,
+		CFrame.new(wmPos.X, wmPos.Y + 36, wmPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Enum.Material.WoodPlanks,
+		palettes.RoofTerracotta
+	)
+	createCylinder(
+		windmillModel,
+		"RoofTier2",
+		4,
+		15,
+		CFrame.new(wmPos.X, wmPos.Y + 40, wmPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Enum.Material.WoodPlanks,
+		palettes.RoofTerracotta
+	)
+	createCylinder(
+		windmillModel,
+		"RoofTier3",
+		4,
+		9,
+		CFrame.new(wmPos.X, wmPos.Y + 44, wmPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Enum.Material.WoodPlanks,
+		palettes.RoofTerracotta
+	)
+	-- Roof Spire / Finial
+	createPart(
+		windmillModel,
+		"RoofSpire",
+		Vector3.new(1.0, 5.5, 1.0),
+		CFrame.new(wmPos.X, wmPos.Y + 48.5, wmPos.Z),
+		Enum.Material.Wood,
+		palettes.WoodBeamDark
+	)
+
+	-- ROTOR & BLADES ASSEMBLY (Facing East into sunset valley)
+	local hubPos = Vector3.new(wmPos.X + 10.0, wmPos.Y + 33, wmPos.Z)
+
+	local bladesModel = Instance.new("Model")
+	bladesModel.Name = "WindmillBlades"
+	bladesModel.Parent = windmillModel
+
+	local hub = createCylinder(
+		bladesModel,
+		"Hub",
+		3.5,
+		4.2,
+		CFrame.new(hubPos),
+		Enum.Material.Wood,
+		palettes.WoodBeamDark
+	)
+	bladesModel.PrimaryPart = hub
+
+	local bladeLength = 23
+	local bladeOffset = 13.5
+	local bladeAngles = { 0, math.pi / 2, math.pi, math.pi * 1.5 }
+
+	for idx, angle in ipairs(bladeAngles) do
+		local dirY = math.sin(angle)
+		local dirZ = math.cos(angle)
+		local bPos = hubPos + Vector3.new(0.6, dirY * bladeOffset, dirZ * bladeOffset)
+
+		local sparCF = CFrame.new(bPos) * CFrame.Angles(angle, 0, 0)
+		createPart(
+			bladesModel,
+			"Spar_" .. idx,
+			Vector3.new(0.8, 0.8, bladeLength),
+			sparCF,
+			Enum.Material.Wood,
+			palettes.WoodBeamDark,
+			false
+		)
+
+		-- Canvas sail slat
+		local sailCF = sparCF * CFrame.new(0.1, 1.8, 0) * CFrame.Angles(math.rad(12), 0, 0)
+		local sail = createPart(
+			bladesModel,
+			"Sail_" .. idx,
+			Vector3.new(0.25, 3.4, bladeLength - 2),
+			sailCF,
+			Enum.Material.Fabric,
+			palettes.CanvasSail,
+			false
+		)
+		sail.CastShadow = false
+
+		-- Cross ribs
+		for rib = -4, 4, 2 do
+			local ribCF = sparCF * CFrame.new(0, 1.5, rib * 2.2)
+			local ribPart = createPart(
+				bladesModel,
+				"Rib_" .. idx .. "_" .. rib,
+				Vector3.new(0.4, 3.6, 0.4),
+				ribCF,
+				Enum.Material.Wood,
+				palettes.WoodBeamDark,
+				false
+			)
+			ribPart.CastShadow = false
+		end
+	end
+
+	bladesModel:SetAttribute("IsRotating", true)
+	bladesModel:SetAttribute("RotationSpeed", 0.35)
+end
+
+--------------------------------------------------------------------------------
+-- 2. ZONE A: SPAWN HILL SHRINE & PANORAMIC LOOKOUT
+--------------------------------------------------------------------------------
+local function buildSpawnShrine(parent: Instance, config: any)
+	local shPos = config.POSITIONS.SpawnHill
+	local palettes = config.PALETTES
+
+	local shrineModel = Instance.new("Model")
+	shrineModel.Name = "SpawnShrine"
+	shrineModel.Parent = parent
+
+	-- Stone Overlook Terrace Plaza (circular cobblestone dais)
+	createCylinder(
+		shrineModel,
+		"OverlookTerrace",
+		2.2,
+		32,
+		CFrame.new(shPos.X, shPos.Y - 0.5, shPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Enum.Material.Cobblestone,
+		palettes.StoneAncient
+	)
+
+	-- Inner decorative compass ring
+	createCylinder(
+		shrineModel,
+		"TerraceCenterRing",
+		2.3,
+		14,
+		CFrame.new(shPos.X, shPos.Y - 0.45, shPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Enum.Material.Slate,
+		palettes.StoneWeathered
+	)
+
+	-- Stone Balustrade along northern rim overlooking the valley
+	local railingRadius = 15.0
+	local railSegments = 11
+	local startAngle = -math.rad(70)
+	local endAngle = math.rad(70)
+
+	for i = 1, railSegments do
+		local alpha = (i - 1) / (railSegments - 1)
+		local angle = startAngle + (endAngle - startAngle) * alpha
+		local px = shPos.X + math.sin(angle) * railingRadius
+		local pz = shPos.Z - math.cos(angle) * railingRadius
+		local postCF = CFrame.new(px, shPos.Y + 2.2, pz) * CFrame.Angles(0, -angle, 0)
+
+		createPart(shrineModel, "BalustradePost_" .. i, Vector3.new(1.4, 3.4, 1.4), postCF, Enum.Material.Cobblestone, palettes.StoneAncient)
+
+		if i < railSegments then
+			local nextAlpha = i / (railSegments - 1)
+			local nextAngle = startAngle + (endAngle - startAngle) * nextAlpha
+			local nextPx = shPos.X + math.sin(nextAngle) * railingRadius
+			local nextPz = shPos.Z - math.cos(nextAngle) * railingRadius
+			local midP = Vector3.new((px + nextPx) / 2, shPos.Y + 3.2, (pz + nextPz) / 2)
+			local dist = (Vector3.new(nextPx, 0, nextPz) - Vector3.new(px, 0, pz)).Magnitude
+			local dir = (Vector3.new(nextPx, 0, nextPz) - Vector3.new(px, 0, pz)).Unit
+			local railCF = CFrame.lookAt(midP, midP + dir)
+
+			createPart(shrineModel, "BalustradeRail_" .. i, Vector3.new(0.8, 1.2, dist), railCF, Enum.Material.Slate, palettes.StoneAncient)
+		end
+	end
+
+	-- 4 Carved Pagoda Stone Lanterns with warm golden flame
+	local lanternPositions = {
+		Vector3.new(shPos.X - 12, shPos.Y + 0.6, shPos.Z - 6),
+		Vector3.new(shPos.X + 12, shPos.Y + 0.6, shPos.Z - 6),
+		Vector3.new(shPos.X - 10, shPos.Y + 0.6, shPos.Z + 11),
+		Vector3.new(shPos.X + 10, shPos.Y + 0.6, shPos.Z + 11),
+	}
+
+	for idx, lp in ipairs(lanternPositions) do
+		createPart(shrineModel, "LanternBase_" .. idx, Vector3.new(2.4, 1.2, 2.4), CFrame.new(lp.X, lp.Y + 0.6, lp.Z), Enum.Material.Cobblestone, palettes.StoneAncient)
+		createCylinder(shrineModel, "LanternCol_" .. idx, 2.4, 1.4, CFrame.new(lp.X, lp.Y + 2.4, lp.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Slate, palettes.StoneAncient)
+		createPart(shrineModel, "LanternTray_" .. idx, Vector3.new(2.8, 0.8, 2.8), CFrame.new(lp.X, lp.Y + 4, lp.Z), Enum.Material.Cobblestone, palettes.StoneAncient)
+
+		local flame = createPart(shrineModel, "LanternFlame_" .. idx, Vector3.new(1.2, 1.4, 1.2), CFrame.new(lp.X, lp.Y + 5.1, lp.Z), Enum.Material.Neon, palettes.GlowLantern, false)
+		flame.CastShadow = false
+
+		local pLight = Instance.new("PointLight")
+		pLight.Color = palettes.GlowLantern
+		pLight.Brightness = 2.4
+		pLight.Range = 18
+		pLight.Shadows = true
+		pLight.Parent = flame
+
+		createPart(shrineModel, "LanternRoof_" .. idx, Vector3.new(3.5, 0.9, 3.5), CFrame.new(lp.X, lp.Y + 6.2, lp.Z), Enum.Material.Slate, palettes.StoneDark)
+		createPart(shrineModel, "LanternFinial_" .. idx, Vector3.new(0.8, 0.8, 0.8), CFrame.new(lp.X, lp.Y + 7, lp.Z), Enum.Material.Cobblestone, palettes.StoneAncient)
+	end
+
+	-- Scenic Wooden Bench facing the sunset vista. The seat is a real Seat,
+	-- rather than a decorative slab that looked usable but could not sit.
+	createBench(shrineModel, "SpawnVistaBench", Vector3.new(shPos.X, shPos.Y, shPos.Z - 9.5), palettes.WoodPlank, Enum.Material.WoodPlanks, math.pi)
+
+	-- Traveler's Monolith at south edge
+	local monoPos = Vector3.new(shPos.X, shPos.Y + 0.6, shPos.Z + 13)
+	createPart(shrineModel, "MonolithBase", Vector3.new(3.2, 1, 3.2), CFrame.new(monoPos.X, monoPos.Y + 0.5, monoPos.Z), Enum.Material.Cobblestone, palettes.StoneAncient)
+	createPart(shrineModel, "MonolithStone", Vector3.new(2.2, 6.5, 2.0), CFrame.new(monoPos.X, monoPos.Y + 4.2, monoPos.Z), Enum.Material.Slate, palettes.StoneAncient)
+	local monoGem = createPart(shrineModel, "MonolithGem", Vector3.new(0.9, 1.4, 0.5), CFrame.new(monoPos.X, monoPos.Y + 5.8, monoPos.Z - 0.9), Enum.Material.Neon, palettes.GlowRuneAmber, false)
+	monoGem.CastShadow = false
+	local gemLight = Instance.new("PointLight")
+	gemLight.Color = palettes.GlowRuneAmber
+	gemLight.Range = 12
+	gemLight.Brightness = 2.0
+	gemLight.Parent = monoGem
+end
+
+--------------------------------------------------------------------------------
+-- 3. ZONE A: WOODEN BRIDGE OVER WINDING RIVER
+--------------------------------------------------------------------------------
+local function buildWoodenBridge(parent: Instance, config: any)
+	local bPos = config.POSITIONS.Bridge
+	local palettes = config.PALETTES
+
+	local bridgeModel = Instance.new("Model")
+	bridgeModel.Name = "WoodenBridge"
+	bridgeModel.Parent = parent
+
+	local bridgeLength = 38
+	local bridgeWidth = 13
+
+	-- Arched bridge deck planks
+	local numPlanks = 20
+	for i = 1, numPlanks do
+		local alpha = (i - 1) / (numPlanks - 1)
+		local pZ = (bPos.Z - bridgeLength / 2) + alpha * bridgeLength
+		local archOffset = math.sin(alpha * math.pi) * 2.5
+		local pY = bPos.Y + archOffset
+
+		createPart(
+			bridgeModel,
+			"DeckPlank_" .. i,
+			Vector3.new(bridgeWidth, 0.9, 1.8),
+			CFrame.new(bPos.X, pY, pZ),
+			Enum.Material.WoodPlanks,
+			if i % 2 == 0 then palettes.WoodPlank else palettes.WoodWarm
+		)
+	end
+
+	-- Support Log Pylons anchored into riverbed
+	local pylonOffsets = {
+		Vector3.new(-bridgeWidth / 2 + 1.2, -5.5, -10),
+		Vector3.new(bridgeWidth / 2 - 1.2, -5.5, -10),
+		Vector3.new(-bridgeWidth / 2 + 1.2, -5.5, 10),
+		Vector3.new(bridgeWidth / 2 - 1.2, -5.5, 10),
+	}
+	for idx, offset in ipairs(pylonOffsets) do
+		createCylinder(
+			bridgeModel,
+			"BridgePylon_" .. idx,
+			13,
+			2.4,
+			CFrame.new(bPos.X + offset.X, bPos.Y + offset.Y, bPos.Z + offset.Z) * CFrame.Angles(0, 0, math.rad(90)),
+			Enum.Material.Wood,
+			palettes.WoodDark
+		)
+	end
+
+	-- Handrails & Balusters
+	for side = -1, 1, 2 do
+		local sideX = bPos.X + side * (bridgeWidth / 2 - 0.7)
+		local numPosts = 8
+		for p = 1, numPosts do
+			local alpha = (p - 1) / (numPosts - 1)
+			local postZ = (bPos.Z - bridgeLength / 2) + alpha * bridgeLength
+			local archOffset = math.sin(alpha * math.pi) * 2.5
+			local postY = bPos.Y + archOffset + 1.8
+
+			createPart(
+				bridgeModel,
+				"BridgePost_" .. side .. "_" .. p,
+				Vector3.new(0.9, 3.4, 0.9),
+				CFrame.new(sideX, postY, postZ),
+				Enum.Material.Wood,
+				palettes.WoodDark
+			)
+		end
+
+		createPart(
+			bridgeModel,
+			"BridgeHandrail_" .. side,
+			Vector3.new(0.9, 0.9, bridgeLength),
+			CFrame.new(sideX, bPos.Y + 4.2, bPos.Z),
+			Enum.Material.WoodPlanks,
+			palettes.WoodWarm
+		)
+	end
+
+	-- Entrance Lantern Posts with warm hanging lanterns
+	local entrancePosts = {
+		Vector3.new(bPos.X - bridgeWidth / 2 - 1.5, bPos.Y + 1.8, bPos.Z - bridgeLength / 2 - 2),
+		Vector3.new(bPos.X + bridgeWidth / 2 + 1.5, bPos.Y + 1.8, bPos.Z + bridgeLength / 2 + 2),
+	}
+
+	for idx, ep in ipairs(entrancePosts) do
+		createPart(bridgeModel, "LanternPost_" .. idx, Vector3.new(1.2, 9.5, 1.2), CFrame.new(ep.X, ep.Y + 4.75, ep.Z), Enum.Material.Wood, palettes.WoodDark)
+		createPart(bridgeModel, "LanternArm_" .. idx, Vector3.new(2.6, 0.8, 0.8), CFrame.new(ep.X + (if idx == 1 then 1.1 else -1.1), ep.Y + 9.0, ep.Z), Enum.Material.Wood, palettes.WoodDark)
+
+		local lX = ep.X + (if idx == 1 then 2.1 else -2.1)
+		local lanternCore = createPart(bridgeModel, "BridgeLantern_" .. idx, Vector3.new(1.2, 1.5, 1.2), CFrame.new(lX, ep.Y + 7.2, ep.Z), Enum.Material.Neon, palettes.GlowLantern, false)
+		lanternCore.CastShadow = false
+
+		local lLight = Instance.new("PointLight")
+		lLight.Color = palettes.GlowLantern
+		lLight.Brightness = 2.4
+		lLight.Range = 18
+		lLight.Shadows = true
+		lLight.Parent = lanternCore
+	end
+end
+
+--------------------------------------------------------------------------------
+-- 4. ZONE B: LAKESIDE DOCK & PAVILION
+--------------------------------------------------------------------------------
+local function buildLakesideStructures(parent: Instance, config: any)
+	local palettes = config.PALETTES
+	local lakesideFolder = Instance.new("Folder")
+	lakesideFolder.Name = "LakesideStructures"
+	lakesideFolder.Parent = parent
+
+	-- A. WOODEN LAKESIDE DOCK (extending into the calm water)
+	local dPos = config.POSITIONS.LakesideDock
+	local dockModel = Instance.new("Model")
+	dockModel.Name = "LakesideDock"
+	dockModel.Parent = lakesideFolder
+
+	local dockLength = 32
+	local dockWidth = 9
+
+	-- Wooden plank deck
+	local numPlanks = 16
+	for i = 1, numPlanks do
+		local alpha = (i - 1) / (numPlanks - 1)
+		local px = dPos.X + alpha * dockLength
+		createPart(
+			dockModel,
+			"DockPlank_" .. i,
+			Vector3.new(1.9, 0.8, dockWidth),
+			CFrame.new(px, dPos.Y, dPos.Z),
+			Enum.Material.WoodPlanks,
+			if i % 2 == 0 then palettes.WoodPlank else palettes.WoodWarm
+		)
+	end
+
+	-- Wooden pilings into the lakebed
+	local pylonOffsets = {
+		Vector3.new(4, -4.5, -dockWidth / 2 + 0.6),
+		Vector3.new(4, -4.5, dockWidth / 2 - 0.6),
+		Vector3.new(16, -4.5, -dockWidth / 2 + 0.6),
+		Vector3.new(16, -4.5, dockWidth / 2 - 0.6),
+		Vector3.new(28, -4.5, -dockWidth / 2 + 0.6),
+		Vector3.new(28, -4.5, dockWidth / 2 - 0.6),
+	}
+	for idx, off in ipairs(pylonOffsets) do
+		createCylinder(
+			dockModel,
+			"DockPiling_" .. idx,
+			11,
+			1.8,
+			CFrame.new(dPos.X + off.X, dPos.Y + off.Y, dPos.Z + off.Z) * CFrame.Angles(0, 0, math.rad(90)),
+			Enum.Material.Wood,
+			palettes.WoodBeamDark
+		)
+		-- Mooring Cleat / Bollard at top
+		createCylinder(
+			dockModel,
+			"DockBollard_" .. idx,
+			1.6,
+			1.2,
+			CFrame.new(dPos.X + off.X, dPos.Y + 1.2, dPos.Z + off.Z) * CFrame.Angles(0, 0, math.rad(90)),
+			Enum.Material.Wood,
+			palettes.WoodDark
+		)
+	end
+	createSeat(dockModel, "DockSeat", Vector3.new(dPos.X + 7, dPos.Y + 2.0, dPos.Z), palettes.WoodPlank, Enum.Material.WoodPlanks, math.pi / 2)
+
+	-- Dock Lantern Post at the water's edge
+	local dlp = createPart(dockModel, "DockLanternPost", Vector3.new(1.0, 7.5, 1.0), CFrame.new(dPos.X + dockLength - 1, dPos.Y + 3.75, dPos.Z - dockWidth / 2 + 0.6), Enum.Material.Wood, palettes.WoodDark)
+	local dLantern = createPart(dockModel, "DockLantern", Vector3.new(1.2, 1.4, 1.2), CFrame.new(dPos.X + dockLength - 1, dPos.Y + 6.8, dPos.Z - dockWidth / 2 + 0.6), Enum.Material.Neon, palettes.GlowLantern, false)
+	dLantern.CastShadow = false
+	local dLight = Instance.new("PointLight")
+	dLight.Color = palettes.GlowLantern
+	dLight.Brightness = 2.2
+	dLight.Range = 20
+	dLight.Shadows = true
+	dLight.Parent = dLantern
+
+	-- Moored Wooden Rowboat beside the dock
+	local boatPos = Vector3.new(dPos.X + 20, 6.8, dPos.Z + dockWidth / 2 + 3.2)
+	createPart(dockModel, "BoatFloor", Vector3.new(12, 0.6, 5), CFrame.new(boatPos) * CFrame.Angles(0, math.rad(15), 0), Enum.Material.WoodPlanks, palettes.WoodPlank)
+	createPart(dockModel, "BoatHullL", Vector3.new(12, 1.8, 0.6), CFrame.new(boatPos.X - 0.7, boatPos.Y + 0.9, boatPos.Z - 2.5) * CFrame.Angles(0, math.rad(15), 0), Enum.Material.Wood, palettes.WoodDark)
+	createPart(dockModel, "BoatHullR", Vector3.new(12, 1.8, 0.6), CFrame.new(boatPos.X + 0.7, boatPos.Y + 0.9, boatPos.Z + 2.5) * CFrame.Angles(0, math.rad(15), 0), Enum.Material.Wood, palettes.WoodDark)
+	createPart(dockModel, "BoatBow", Vector3.new(3.5, 1.8, 0.6), CFrame.new(boatPos.X + 6.0, boatPos.Y + 0.9, boatPos.Z + 0.4) * CFrame.Angles(0, math.rad(105), 0), Enum.Material.Wood, palettes.WoodDark)
+	createPart(dockModel, "BoatSeat", Vector3.new(1.4, 0.4, 4.4), CFrame.new(boatPos.X, boatPos.Y + 0.7, boatPos.Z) * CFrame.Angles(0, math.rad(15), 0), Enum.Material.WoodPlanks, palettes.WoodWarm)
+
+	-- B. LAKESIDE TEA PAVILION / GAZEBO
+	local pavPos = config.POSITIONS.LakesidePavilion
+	local pavModel = Instance.new("Model")
+	pavModel.Name = "LakesidePavilion"
+	pavModel.Parent = lakesideFolder
+
+	-- Circular Stone Foundation
+	createCylinder(
+		pavModel,
+		"PavilionBase",
+		2.0,
+		26,
+		CFrame.new(pavPos.X, pavPos.Y + 1.0, pavPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Enum.Material.Cobblestone,
+		palettes.StoneAncient
+	)
+
+	-- 6 Carved Timber Columns
+	local numCols = 6
+	local colRadius = 10.5
+	for i = 1, numCols do
+		local angle = (i / numCols) * (math.pi * 2)
+		local cx = pavPos.X + math.cos(angle) * colRadius
+		local cz = pavPos.Z + math.sin(angle) * colRadius
+		createCylinder(
+			pavModel,
+			"PavilionCol_" .. i,
+			13,
+			1.6,
+			CFrame.new(cx, pavPos.Y + 8.5, cz) * CFrame.Angles(0, 0, math.rad(90)),
+			Enum.Material.Wood,
+			palettes.WoodBeamDark
+		)
+	end
+
+	-- Conical / Pagoda Terracotta Roof Tiers
+	createCylinder(
+		pavModel,
+		"PavilionRoofTier1",
+		2.4,
+		28,
+		CFrame.new(pavPos.X, pavPos.Y + 15.5, pavPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Enum.Material.WoodPlanks,
+		palettes.RoofTerracotta
+	)
+	createCylinder(
+		pavModel,
+		"PavilionRoofTier2",
+		2.4,
+		20,
+		CFrame.new(pavPos.X, pavPos.Y + 17.5, pavPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Enum.Material.WoodPlanks,
+		palettes.RoofTerracotta
+	)
+	createCylinder(
+		pavModel,
+		"PavilionRoofTier3",
+		2.4,
+		12,
+		CFrame.new(pavPos.X, pavPos.Y + 19.5, pavPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Enum.Material.WoodPlanks,
+		palettes.RoofTerracotta
+	)
+	createPart(
+		pavModel,
+		"PavilionFinial",
+		Vector3.new(0.9, 3.5, 0.9),
+		CFrame.new(pavPos.X, pavPos.Y + 22.0, pavPos.Z),
+		Enum.Material.Wood,
+		palettes.WoodDark
+	)
+
+	-- Hanging central lantern
+	local cLantern = createPart(pavModel, "CenterLantern", Vector3.new(1.4, 1.6, 1.4), CFrame.new(pavPos.X, pavPos.Y + 13.5, pavPos.Z), Enum.Material.Neon, palettes.GlowLantern, false)
+	cLantern.CastShadow = false
+	local clLight = Instance.new("PointLight")
+	clLight.Color = palettes.GlowLantern
+	clLight.Brightness = 2.4
+	clLight.Range = 22
+	clLight.Shadows = true
+	clLight.Parent = cLantern
+
+	-- Central stone table and wooden benches
+	createCylinder(
+		pavModel,
+		"StoneTable",
+		2.2,
+		5.5,
+		CFrame.new(pavPos.X, pavPos.Y + 3.1, pavPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Enum.Material.Slate,
+		palettes.StoneAncient
+	)
+	createPart(
+		pavModel,
+		"Bench1",
+		Vector3.new(6.0, 0.6, 1.8),
+		CFrame.new(pavPos.X, pavPos.Y + 2.6, pavPos.Z - 4.5),
+		Enum.Material.WoodPlanks,
+		palettes.WoodPlank
+	)
+	createSeat(pavModel, "PavilionSeat1", Vector3.new(pavPos.X, pavPos.Y + 3.0, pavPos.Z - 4.5), palettes.WoodPlank, Enum.Material.WoodPlanks)
+	createPart(
+		pavModel,
+		"Bench2",
+		Vector3.new(6.0, 0.6, 1.8),
+		CFrame.new(pavPos.X, pavPos.Y + 2.6, pavPos.Z + 4.5),
+		Enum.Material.WoodPlanks,
+		palettes.WoodPlank
+	)
+	createSeat(pavModel, "PavilionSeat2", Vector3.new(pavPos.X, pavPos.Y + 3.0, pavPos.Z + 4.5), palettes.WoodPlank, Enum.Material.WoodPlanks, math.pi)
+end
+
+--------------------------------------------------------------------------------
+-- 5. ZONE C: EXPANDED ANCIENT RUINS & HIGH VISTA WATCHTOWER
+--------------------------------------------------------------------------------
+local function buildAncientRuins(parent: Instance, config: any)
+	local rPos = config.POSITIONS.Ruins
+	local palettes = config.PALETTES
+
+	local ruinsModel = Instance.new("Model")
+	ruinsModel.Name = "AncientRuins"
+	ruinsModel.Parent = parent
+
+	-- A. GRAND RUINED ARCHWAY
+	local archCenter = Vector3.new(rPos.X, rPos.Y + 1.0, rPos.Z)
+
+	local colLeftPos = archCenter + Vector3.new(-8, 0, 0)
+	createPart(ruinsModel, "ArchPedestalL", Vector3.new(4.5, 2, 4.5), CFrame.new(colLeftPos.X, colLeftPos.Y + 1, colLeftPos.Z), Enum.Material.Cobblestone, palettes.StoneAncient)
+	createCylinder(ruinsModel, "ArchColL", 18, 3.4, CFrame.new(colLeftPos.X, colLeftPos.Y + 11, colLeftPos.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Slate, palettes.StoneAncient)
+	createPart(ruinsModel, "ArchCapitalL", Vector3.new(4.6, 2.0, 4.6), CFrame.new(colLeftPos.X, colLeftPos.Y + 21, colLeftPos.Z), Enum.Material.Cobblestone, palettes.StoneAncient)
+
+	local colRightPos = archCenter + Vector3.new(8, 0, 0)
+	createPart(ruinsModel, "ArchPedestalR", Vector3.new(4.5, 2, 4.5), CFrame.new(colRightPos.X, colRightPos.Y + 1, colRightPos.Z), Enum.Material.Cobblestone, palettes.StoneAncient)
+	createCylinder(ruinsModel, "ArchColR", 18, 3.4, CFrame.new(colRightPos.X, colRightPos.Y + 11, colRightPos.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Slate, palettes.StoneAncient)
+	createPart(ruinsModel, "ArchCapitalR", Vector3.new(4.6, 2.0, 4.6), CFrame.new(colRightPos.X, colRightPos.Y + 21, colRightPos.Z), Enum.Material.Cobblestone, palettes.StoneAncient)
+
+	createPart(ruinsModel, "ArchLintelL", Vector3.new(9, 2.6, 3.8), CFrame.new(archCenter.X - 4.0, archCenter.Y + 23, archCenter.Z) * CFrame.Angles(0, 0, math.rad(10)), Enum.Material.Slate, palettes.StoneAncient)
+	createPart(ruinsModel, "ArchLintelR", Vector3.new(9, 2.6, 3.8), CFrame.new(archCenter.X + 4.0, archCenter.Y + 23, archCenter.Z) * CFrame.Angles(0, 0, math.rad(-10)), Enum.Material.Slate, palettes.StoneAncient)
+	createPart(ruinsModel, "ArchKeystone", Vector3.new(4.0, 3.4, 4.2), CFrame.new(archCenter.X, archCenter.Y + 24.4, archCenter.Z), Enum.Material.Cobblestone, palettes.StoneWeathered)
+
+	-- Creeping moss / ivy clinging to the arch
+	local ivy = createPart(ruinsModel, "ArchIvy", Vector3.new(5.0, 1.8, 1.8), CFrame.new(archCenter.X - 4.5, archCenter.Y + 21.5, archCenter.Z + 1.4), Enum.Material.LeafyGrass, palettes.GrassLush, false)
+	ivy.CastShadow = false
+
+	-- B. EXPANDED RUINED COLONNADE
+	local pillarData = {
+		-- Standing Intact Columns
+		{ Pos = Vector3.new(rPos.X - 20, rPos.Y + 1.0, rPos.Z - 10), Height = 18, Intact = true },
+		{ Pos = Vector3.new(rPos.X + 20, rPos.Y + 1.0, rPos.Z - 10), Height = 18, Intact = true },
+		{ Pos = Vector3.new(rPos.X - 22, rPos.Y + 1.0, rPos.Z + 12), Height = 18, Intact = true },
+		{ Pos = Vector3.new(rPos.X + 22, rPos.Y + 1.0, rPos.Z + 12), Height = 18, Intact = true },
+
+		-- Broken Standing Columns
+		{ Pos = Vector3.new(rPos.X - 14, rPos.Y + 1.0, rPos.Z + 22), Height = 9, Intact = false },
+		{ Pos = Vector3.new(rPos.X + 14, rPos.Y + 1.0, rPos.Z + 22), Height = 13, Intact = false },
+		{ Pos = Vector3.new(rPos.X - 28, rPos.Y + 1.0, rPos.Z - 2), Height = 7, Intact = false },
+		{ Pos = Vector3.new(rPos.X + 28, rPos.Y + 1.0, rPos.Z - 2), Height = 11, Intact = false },
+	}
+
+	for idx, p in ipairs(pillarData) do
+		createPart(ruinsModel, "PillarPed_" .. idx, Vector3.new(3.8, 1.6, 3.8), CFrame.new(p.Pos.X, p.Pos.Y + 0.8, p.Pos.Z), Enum.Material.Cobblestone, palettes.StoneAncient)
+		createCylinder(ruinsModel, "PillarCol_" .. idx, p.Height, 2.8, CFrame.new(p.Pos.X, p.Pos.Y + 0.8 + p.Height / 2, p.Pos.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Slate, palettes.StoneAncient)
+		if p.Intact then
+			createPart(ruinsModel, "PillarCap_" .. idx, Vector3.new(4.0, 1.6, 4.0), CFrame.new(p.Pos.X, p.Pos.Y + 0.8 + p.Height + 0.8, p.Pos.Z), Enum.Material.Cobblestone, palettes.StoneAncient)
+		else
+			createPart(ruinsModel, "PillarBreak_" .. idx, Vector3.new(2.6, 1.4, 2.6), CFrame.new(p.Pos.X, p.Pos.Y + 0.8 + p.Height + 0.7, p.Pos.Z) * CFrame.Angles(0.2, 0.4, -0.2), Enum.Material.Slate, palettes.StoneWeathered)
+		end
+	end
+
+	-- Toppled fluted columns lying horizontally on the grass
+	local toppledPos1 = Vector3.new(rPos.X - 8, rPos.Y + 1.5, rPos.Z + 18)
+	createCylinder(ruinsModel, "ToppledCol1_A", 7, 2.8, CFrame.new(toppledPos1) * CFrame.Angles(0, math.rad(35), 0), Enum.Material.Slate, palettes.StoneAncient)
+	createCylinder(ruinsModel, "ToppledCol1_B", 6, 2.8, CFrame.new(toppledPos1 + Vector3.new(6.5, 0, 4.0)) * CFrame.Angles(0, math.rad(45), 0), Enum.Material.Slate, palettes.StoneAncient)
+
+	local toppledPos2 = Vector3.new(rPos.X + 8, rPos.Y + 1.5, rPos.Z - 20)
+	createCylinder(ruinsModel, "ToppledCol2_A", 8, 2.8, CFrame.new(toppledPos2) * CFrame.Angles(0, math.rad(-25), 0), Enum.Material.Slate, palettes.StoneAncient)
+	createCylinder(ruinsModel, "ToppledCol2_B", 5, 2.8, CFrame.new(toppledPos2 + Vector3.new(6.0, 0, -2.5)) * CFrame.Angles(0, math.rad(-15), 0), Enum.Material.Slate, palettes.StoneAncient)
+
+	-- C. ANCIENT RUNIC ALTAR DAIS
+	local altarCenter = Vector3.new(rPos.X, rPos.Y + 1.0, rPos.Z - 12)
+	createPart(ruinsModel, "AltarDaisTier1", Vector3.new(18, 1.4, 18), CFrame.new(altarCenter.X, altarCenter.Y + 0.7, altarCenter.Z), Enum.Material.Cobblestone, palettes.StoneAncient)
+	createPart(ruinsModel, "AltarDaisTier2", Vector3.new(13, 1.4, 13), CFrame.new(altarCenter.X, altarCenter.Y + 2.1, altarCenter.Z), Enum.Material.Cobblestone, palettes.StoneAncient)
+	createPart(ruinsModel, "AltarTable", Vector3.new(7, 2.6, 7), CFrame.new(altarCenter.X, altarCenter.Y + 4.1, altarCenter.Z), Enum.Material.Slate, palettes.StoneAncient)
+
+	-- Glowing Ancient Runic Seal in center
+	local runeDisc = createCylinder(
+		ruinsModel,
+		"RuneSeal",
+		0.4,
+		4.2,
+		CFrame.new(altarCenter.X, altarCenter.Y + 5.5, altarCenter.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Enum.Material.Neon,
+		palettes.GlowRuneCyan,
+		false
+	)
+	runeDisc.CastShadow = false
+
+	local runeLight = Instance.new("PointLight")
+	runeLight.Name = "RuneLight"
+	runeLight.Color = palettes.GlowRuneCyan
+	runeLight.Range = 18
+	runeLight.Brightness = 2.4
+	runeLight.Shadows = true
+	runeLight.Parent = runeDisc
+
+	-- D. HIGH VISTA RUINED WATCHTOWER (Highest viewpoint in the game)
+	local wtPos = config.POSITIONS.RuinsWatchtower
+	local wtModel = Instance.new("Model")
+	wtModel.Name = "RuinedWatchtower"
+	wtModel.Parent = ruinsModel
+
+	-- Circular Stone Tower Base
+	createCylinder(
+		wtModel,
+		"TowerBase",
+		3.0,
+		24,
+		CFrame.new(wtPos.X, wtPos.Y + 1.5, wtPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Enum.Material.Cobblestone,
+		palettes.StoneAncient
+	)
+
+	-- Semi-circular Ruined Stone Walls (overlooking the southern valleys)
+	local wallRadius = 10.5
+	local numWallBlocks = 9
+	for i = 1, numWallBlocks do
+		local alpha = (i - 1) / (numWallBlocks - 1)
+		local angle = math.rad(130) + alpha * math.rad(160)
+		local wx = wtPos.X + math.cos(angle) * wallRadius
+		local wz = wtPos.Z + math.sin(angle) * wallRadius
+		local wallHeight = if i % 2 == 0 then 14.0 else 10.5
+
+		createPart(
+			wtModel,
+			"TowerWall_" .. i,
+			Vector3.new(3.4, wallHeight, 3.4),
+			CFrame.new(wx, wtPos.Y + 3.0 + wallHeight / 2, wz) * CFrame.Angles(0, -angle, 0),
+			Enum.Material.Slate,
+			if i % 3 == 0 then palettes.StoneMossy else palettes.StoneAncient
+		)
+	end
+
+	-- High Vista Stone Bench facing south over all 3 zones
+	createPart(
+		wtModel,
+		"VistaBench",
+		Vector3.new(8.0, 0.7, 2.4),
+		CFrame.new(wtPos.X, wtPos.Y + 4.2, wtPos.Z),
+		Enum.Material.Cobblestone,
+		palettes.StoneWeathered
+	)
+
+	-- Ancient Glowing Relic Pillar at the tower edge
+	local relicPillar = createPart(
+		wtModel,
+		"RelicPedestal",
+		Vector3.new(2.4, 4.5, 2.4),
+		CFrame.new(wtPos.X + 6.0, wtPos.Y + 5.25, wtPos.Z - 5.0),
+		Enum.Material.Slate,
+		palettes.StoneAncient
+	)
+	local relicGem = createPart(
+		wtModel,
+		"RelicGem",
+		Vector3.new(1.2, 1.6, 1.2),
+		CFrame.new(wtPos.X + 6.0, wtPos.Y + 8.2, wtPos.Z - 5.0),
+		Enum.Material.Neon,
+		palettes.GlowRuneAmber,
+		false
+	)
+	relicGem.CastShadow = false
+	local rLight = Instance.new("PointLight")
+	rLight.Color = palettes.GlowRuneAmber
+	rLight.Brightness = 2.2
+	rLight.Range = 16
+	rLight.Parent = relicGem
+end
+
+--------------------------------------------------------------------------------
+-- 6. DISTANT FLOATING SKY ISLANDS
+--------------------------------------------------------------------------------
+local function buildFloatingIslands(parent: Instance, config: any)
+	local palettes = config.PALETTES
+
+	local skyIslandsFolder = Instance.new("Folder")
+	skyIslandsFolder.Name = "FloatingSkyIslands"
+	skyIslandsFolder.Parent = parent
+
+	local islandData = {
+		{ Pos = config.POSITIONS.FloatingIsland1, Radius = 26, Height = 15 },
+		{ Pos = config.POSITIONS.FloatingIsland2, Radius = 20, Height = 12 },
+		{ Pos = config.POSITIONS.FloatingIsland3, Radius = 17, Height = 10 },
+	}
+
+	for idx, isl in ipairs(islandData) do
+		local islModel = Instance.new("Model")
+		islModel.Name = "FloatingIsland_" .. idx
+		islModel.Parent = skyIslandsFolder
+
+		-- Grassy Flat Top Plateau
+		createCylinder(
+			islModel,
+			"GrassyTop",
+			3.2,
+			isl.Radius * 2,
+			CFrame.new(isl.Pos) * CFrame.Angles(0, 0, math.rad(90)),
+			Enum.Material.Grass,
+			palettes.GrassSunlit
+		)
+
+		-- Inverted Rocky Cone Underneath (Tapering slate tiers)
+		local steps = 5
+		for s = 1, steps do
+			local sAlpha = s / steps
+			local curR = isl.Radius * (1 - sAlpha * 0.75)
+			local curY = isl.Pos.Y - (s * (isl.Height / steps))
+			createCylinder(
+				islModel,
+				"RockTier_" .. s,
+				isl.Height / steps + 0.6,
+				curR * 2,
+				CFrame.new(isl.Pos.X, curY, isl.Pos.Z) * CFrame.Angles(0, 0, math.rad(90)),
+				Enum.Material.Slate,
+				palettes.StoneAncient
+			)
+		end
+
+		-- Solitary Golden Tree on the floating island
+		local treeX = isl.Pos.X + 2
+		local treeZ = isl.Pos.Z - 3
+		local treeBaseY = isl.Pos.Y + 1.6
+
+		createCylinder(
+			islModel,
+			"IslandTrunk",
+			10,
+			1.8,
+			CFrame.new(treeX, treeBaseY + 5.0, treeZ) * CFrame.Angles(0, 0, math.rad(90)),
+			Enum.Material.Wood,
+			palettes.WoodTrunk
+		)
+
+		local foliageOffsets = {
+			Vector3.new(0, 11, 0),
+			Vector3.new(3.5, 9.5, 2.5),
+			Vector3.new(-3.0, 10, -2.5),
+		}
+		for fIdx, fOff in ipairs(foliageOffsets) do
+			local fol = Instance.new("Part")
+			fol.Name = "IslandFoliage_" .. fIdx
+			fol.Shape = Enum.PartType.Ball
+			fol.Size = Vector3.new(8, 8, 8)
+			fol.CFrame = CFrame.new(treeX + fOff.X, treeBaseY + fOff.Y, treeZ + fOff.Z)
+			fol.Material = Enum.Material.SmoothPlastic
+			fol.Color = palettes.FoliageBirchAmber
+			fol.Anchored = true
+			fol.CanCollide = false
+			fol.CanTouch = false
+			fol.CanQuery = false
+			fol.Parent = islModel
+		end
+
+		-- Small ancient ruin pillar fragment
+		createCylinder(
+			islModel,
+			"RuinFragment",
+			5.5,
+			2.2,
+			CFrame.new(isl.Pos.X - isl.Radius * 0.4, isl.Pos.Y + 3.8, isl.Pos.Z + isl.Radius * 0.3) * CFrame.Angles(0.2, 0.3, math.rad(85)),
+			Enum.Material.Cobblestone,
+			palettes.StoneAncient
+		)
+
+		-- Floating Rock Shards orbiting nearby
+		local shardOffsets = {
+			Vector3.new(isl.Radius + 7, 4, 6),
+			Vector3.new(-isl.Radius - 8, -5, -5),
+			Vector3.new(5, -7, isl.Radius + 8),
+		}
+		for sIdx, sOff in ipairs(shardOffsets) do
+			local shard = createPart(
+				islModel,
+				"RockShard_" .. sIdx,
+				Vector3.new(4.5, 5.5, 4.5),
+				CFrame.new(isl.Pos + sOff) * CFrame.Angles(0.3 * sIdx, 0.5 * sIdx, 0.2 * sIdx),
+				Enum.Material.Slate,
+				palettes.StoneWeathered
+			)
+			shard.CastShadow = false
+		end
+	end
+end
+
+--------------------------------------------------------------------------------
+-- 7. DISTANT MOUNTAIN PEAKS FRAMING THE EXPANDED 3X MAP
+--------------------------------------------------------------------------------
+local function buildDistantMountains(parent: Instance, config: any)
+	local palettes = config.PALETTES
+
+	local mountainsFolder = Instance.new("Folder")
+	mountainsFolder.Name = "DistantMountains"
+	mountainsFolder.Parent = parent
+
+	-- Ring of 24 mountain peaks enclosing the expanded map horizon
+	local numPeaks = 24
+	local minRadius = 720
+	local maxRadius = 1050
+
+	for i = 1, numPeaks do
+		local angle = (i / numPeaks) * (math.pi * 2)
+		local dist = minRadius + (i % 4) * 90
+		local px = math.cos(angle) * dist
+		local pz = math.sin(angle) * dist
+
+		local peakHeight = 160 + ((i * 37) % 130) -- 160 to 290
+		local peakWidth = 110 + ((i * 23) % 60)   -- 110 to 170
+
+		local mountainCF = CFrame.new(px, peakHeight / 2 - 10, pz) * CFrame.Angles(0, angle + math.rad(90), 0)
+
+		local mainWedge = createWedge(
+			mountainsFolder,
+			"MountainWedgeA_" .. i,
+			Vector3.new(peakWidth, peakHeight, peakWidth * 0.65),
+			mountainCF * CFrame.new(0, 0, -peakWidth * 0.16),
+			Enum.Material.Slate,
+			if i % 2 == 0 then palettes.MountainDusk else palettes.MountainDuskDark,
+			true
+		)
+		mainWedge.CastShadow = true
+
+		local backWedge = createWedge(
+			mountainsFolder,
+			"MountainWedgeB_" .. i,
+			Vector3.new(peakWidth, peakHeight, peakWidth * 0.65),
+			mountainCF * CFrame.new(0, 0, peakWidth * 0.16) * CFrame.Angles(0, math.pi, 0),
+			Enum.Material.Slate,
+			if i % 2 == 0 then palettes.MountainDusk else palettes.MountainDuskDark,
+			true
+		)
+		backWedge.CastShadow = true
+	end
+end
+
+--------------------------------------------------------------------------------
+-- 8. WHITE DWARF SUN (Revision 3: Single White Celestial Body in Sunset Sky)
+--------------------------------------------------------------------------------
+local function buildWhiteDwarfSun(parent: Instance, config: any)
+	local Lighting = game:GetService("Lighting")
+
+	-- Compute normalized sunset direction dynamically from Lighting, with analytical fallback
+	local sunDir: Vector3
+	local ok, dir = pcall(function()
+		return Lighting:GetSunDirection()
+	end)
+	if ok and typeof(dir) == "Vector3" and dir.Magnitude > 0.1 then
+		sunDir = dir.Unit
+	else
+		-- ClockTime 17.8 and GeographicLatitude 38 sunset vector
+		sunDir = Vector3.new(-0.844, 0.182, -0.505).Unit
+	end
+
+	-- Place large white dwarf glowing sun in the sunset direction beyond distant mountains
+	local sunDistance = 2100.0
+	local sunDiameter = 220.0
+	local sunPos = sunDir * sunDistance
+
+	local sun = Instance.new("Part")
+	sun.Name = "WhiteDwarfSun"
+	sun.Shape = Enum.PartType.Ball
+	sun.Size = Vector3.new(sunDiameter, sunDiameter, sunDiameter)
+	sun.CFrame = CFrame.new(sunPos)
+	sun.Material = Enum.Material.Neon
+	sun.Color = Color3.fromRGB(255, 255, 255) -- Pure white
+	sun.Anchored = true
+	sun.CanCollide = false
+	sun.CanTouch = false
+	sun.CanQuery = false
+	sun.CastShadow = false
+	sun.TopSurface = Enum.SurfaceType.Smooth
+	sun.BottomSurface = Enum.SurfaceType.Smooth
+	sun.Parent = parent
+end
+
+--------------------------------------------------------------------------------
+-- 9. ZONE C: OLD CATHEDRAL FROM ANOTHER REALM (Revision 3 Landmark)
+--------------------------------------------------------------------------------
+local function buildCathedral(parent: Instance, config: any)
+	local cPos = config.POSITIONS.Cathedral or Vector3.new(270, 38.0, -100)
+	local palettes = config.PALETTES
+
+	local cathedralModel = Instance.new("Model")
+	cathedralModel.Name = "OldCathedral"
+	cathedralModel.Parent = parent
+
+	-- Facing West into the setting sun (local +Z points toward sunset West / -X world)
+	local baseCF = CFrame.new(cPos) * CFrame.Angles(0, -math.pi / 2, 0)
+	local function toWorld(lx: number, ly: number, lz: number, angX: number?, angY: number?, angZ: number?): CFrame
+		local cf = baseCF * CFrame.new(lx, ly, lz)
+		if angX or angY or angZ then
+			cf = cf * CFrame.Angles(angX or 0, angY or 0, angZ or 0)
+		end
+		return cf
+	end
+
+	----------------------------------------------------------------------------
+	-- A. FOUNDATION PLATFORM & APPROACH STEPS
+	----------------------------------------------------------------------------
+	-- Weathered stone foundation plinth
+	createPart(
+		cathedralModel,
+		"CathedralPlinth",
+		Vector3.new(44, 3.0, 84),
+		toWorld(0, 1.5, -4),
+		Enum.Material.Cobblestone,
+		palettes.StoneWeathered
+	)
+
+	-- Grand West entrance approach steps (descending toward the stepping path)
+	local stepData = {
+		{ y = 2.4, z = 39.0, width = 24 },
+		{ y = 1.6, z = 42.6, width = 26 },
+		{ y = 0.8, z = 46.2, width = 28 },
+		{ y = 0.0, z = 49.8, width = 30 },
+	}
+	for idx, s in ipairs(stepData) do
+		createPart(
+			cathedralModel,
+			"GrandStep_" .. idx,
+			Vector3.new(s.width, 0.8, 3.6),
+			toWorld(0, s.y, s.z),
+			Enum.Material.Cobblestone,
+			if idx % 2 == 0 then palettes.StoneAncient else palettes.StoneWeathered
+		)
+	end
+
+	----------------------------------------------------------------------------
+	-- B. TALL GOTHIC NAVE (Main Body & Pitched Gable Roof)
+	----------------------------------------------------------------------------
+	-- Nave interior floor
+	createPart(
+		cathedralModel,
+		"NaveFloor",
+		Vector3.new(26, 1.2, 58),
+		toWorld(0, 3.6, -8),
+		Enum.Material.Slate,
+		palettes.StoneAncient
+	)
+
+	-- Left wall (South, overlooking the lake)
+	createPart(
+		cathedralModel,
+		"NaveWallSouth",
+		Vector3.new(2.4, 28, 58),
+		toWorld(-13.2, 17.0, -8),
+		Enum.Material.Cobblestone,
+		palettes.StoneWeathered
+	)
+
+	-- Right wall (North, facing highland ridge)
+	createPart(
+		cathedralModel,
+		"NaveWallNorth",
+		Vector3.new(2.4, 28, 58),
+		toWorld(13.2, 17.0, -8),
+		Enum.Material.Cobblestone,
+		palettes.StoneWeathered
+	)
+
+	-- Rear Apse Wall (East)
+	createPart(
+		cathedralModel,
+		"NaveApseWall",
+		Vector3.new(28.8, 30, 2.4),
+		toWorld(0, 18.0, -37.2),
+		Enum.Material.Cobblestone,
+		palettes.StoneAncient
+	)
+
+	-- Nave Gable Roof Ridge Beam
+	createPart(
+		cathedralModel,
+		"RoofRidge",
+		Vector3.new(2.0, 2.0, 60),
+		toWorld(0, 43.5, -8),
+		Enum.Material.Slate,
+		palettes.StoneDark
+	)
+
+	-- High Gothic pitched roof slopes (South and North pitched eaves)
+	createPart(
+		cathedralModel,
+		"RoofSlopeSouth",
+		Vector3.new(17.5, 1.4, 60),
+		toWorld(-6.8, 37.0, -8, 0, 0, math.rad(-42)),
+		Enum.Material.Slate,
+		palettes.StoneWeathered
+	)
+	createPart(
+		cathedralModel,
+		"RoofSlopeNorth",
+		Vector3.new(17.5, 1.4, 60),
+		toWorld(6.8, 37.0, -8, 0, 0, math.rad(42)),
+		Enum.Material.Slate,
+		palettes.StoneWeathered
+	)
+
+	-- Triangular Gable Pediment above the West entrance
+	createPart(
+		cathedralModel,
+		"WestGableTympanum",
+		Vector3.new(24, 12, 1.8),
+		toWorld(0, 36.5, 21.0),
+		Enum.Material.Cobblestone,
+		palettes.StoneAncient
+	)
+
+	----------------------------------------------------------------------------
+	-- C. SIDE BUTTRESSES (Flying & Pier Buttresses along South & North Nave)
+	----------------------------------------------------------------------------
+	local buttressZ = { -30, -16, -2, 12 }
+	for bIdx, zPos in ipairs(buttressZ) do
+		for _, side in ipairs({ -1, 1 }) do
+			local sideName = if side == -1 then "S" else "N"
+			local bx = side * 15.6
+
+			-- Foundation pier
+			createPart(
+				cathedralModel,
+				string.format("ButtressBase_%s_%d", sideName, bIdx),
+				Vector3.new(3.8, 9.0, 3.8),
+				toWorld(bx, 7.5, zPos),
+				Enum.Material.Cobblestone,
+				palettes.StoneAncient
+			)
+			-- Weathered sloped step
+			createWedge(
+				cathedralModel,
+				string.format("ButtressSlope_%s_%d", sideName, bIdx),
+				Vector3.new(3.8, 3.2, 3.8),
+				toWorld(bx, 13.6, zPos, 0, if side == -1 then -math.pi / 2 else math.pi / 2, 0),
+				Enum.Material.Slate,
+				palettes.StoneWeathered
+			)
+			-- Upper pier shaft
+			createPart(
+				cathedralModel,
+				string.format("ButtressShaft_%s_%d", sideName, bIdx),
+				Vector3.new(2.8, 16.0, 2.8),
+				toWorld(bx - side * 0.5, 23.0, zPos),
+				Enum.Material.Cobblestone,
+				palettes.StoneAncient
+			)
+			-- Pinnacle finial
+			createPart(
+				cathedralModel,
+				string.format("ButtressPinnacle_%s_%d", sideName, bIdx),
+				Vector3.new(1.8, 4.5, 1.8),
+				toWorld(bx - side * 0.5, 33.2, zPos),
+				Enum.Material.Slate,
+				palettes.StoneWeathered
+			)
+		end
+	end
+
+	----------------------------------------------------------------------------
+	-- D. TWIN GOTHIC SPIRES (Westwork Towers Framing Front Portal)
+	----------------------------------------------------------------------------
+	local towerX = { -12.5, 12.5 }
+	for tIdx, tx in ipairs(towerX) do
+		local tName = if tIdx == 1 then "TowerLeft" else "TowerRight"
+		local tz = 27.5
+
+		-- Square tower base
+		createPart(
+			cathedralModel,
+			tName .. "_Base",
+			Vector3.new(11.0, 28.0, 11.0),
+			toWorld(tx, 17.0, tz),
+			Enum.Material.Cobblestone,
+			palettes.StoneAncient
+		)
+
+		-- Decorative cornice belt
+		createPart(
+			cathedralModel,
+			tName .. "_Cornice",
+			Vector3.new(12.4, 2.0, 12.4),
+			toWorld(tx, 31.8, tz),
+			Enum.Material.Slate,
+			palettes.StoneWeathered
+		)
+
+		-- Upper belfry stage with arched window louvers
+		createPart(
+			cathedralModel,
+			tName .. "_Belfry",
+			Vector3.new(10.0, 18.0, 10.0),
+			toWorld(tx, 41.5, tz),
+			Enum.Material.Cobblestone,
+			palettes.StoneAncient
+		)
+
+		-- Belfry glowing window slits (Neon amber glow within tower)
+		local belfryGlow = createPart(
+			cathedralModel,
+			tName .. "_BelfryGlow",
+			Vector3.new(2.6, 6.0, 0.5),
+			toWorld(tx, 42.0, tz + 5.1),
+			Enum.Material.Neon,
+			palettes.WindowAmber or Color3.fromRGB(255, 185, 80),
+			false
+		)
+		belfryGlow.CastShadow = false
+
+		-- Tower battlements & 4 corner pinnacles
+		createPart(
+			cathedralModel,
+			tName .. "_Parapet",
+			Vector3.new(10.8, 2.5, 10.8),
+			toWorld(tx, 51.5, tz),
+			Enum.Material.Slate,
+			palettes.StoneWeathered
+		)
+		local pinOffsets = {
+			Vector3.new(-4.2, 0, -4.2),
+			Vector3.new(4.2, 0, -4.2),
+			Vector3.new(-4.2, 0, 4.2),
+			Vector3.new(4.2, 0, 4.2),
+		}
+		for pIdx, po in ipairs(pinOffsets) do
+			createPart(
+				cathedralModel,
+				string.format("%s_Pin_%d", tName, pIdx),
+				Vector3.new(1.6, 4.5, 1.6),
+				toWorld(tx + po.X, 54.5, tz + po.Z),
+				Enum.Material.Slate,
+				palettes.StoneDark
+			)
+		end
+
+		-- Tiered Octagonal / Conical Gothic Spire
+		createCylinder(
+			cathedralModel,
+			tName .. "_SpireTier1",
+			12.0,
+			9.0,
+			toWorld(tx, 58.5, tz, math.rad(90), 0, 0),
+			Enum.Material.Slate,
+			palettes.StoneWeathered
+		)
+		createCylinder(
+			cathedralModel,
+			tName .. "_SpireTier2",
+			11.0,
+			6.0,
+			toWorld(tx, 70.0, tz, math.rad(90), 0, 0),
+			Enum.Material.Slate,
+			palettes.StoneAncient
+		)
+		createCylinder(
+			cathedralModel,
+			tName .. "_SpireTier3",
+			10.0,
+			3.2,
+			toWorld(tx, 80.5, tz, math.rad(90), 0, 0),
+			Enum.Material.Slate,
+			palettes.StoneWeathered
+		)
+
+		-- Needle Spire Finial (reaching Y = 88 studs into the sunset sky!)
+		createPart(
+			cathedralModel,
+			tName .. "_Finial",
+			Vector3.new(1.0, 7.0, 1.0),
+			toWorld(tx, 88.5, tz),
+			Enum.Material.Slate,
+			palettes.StoneDark
+		)
+	end
+
+	----------------------------------------------------------------------------
+	-- E. POINTED-ARCH DOORWAY (Grand Gothic Portal)
+	----------------------------------------------------------------------------
+	-- Portal frame jambs
+	createPart(cathedralModel, "PortalJambL", Vector3.new(1.8, 15.0, 1.8), toWorld(-5.8, 10.5, 23.5), Enum.Material.Cobblestone, palettes.StoneAncient)
+	createPart(cathedralModel, "PortalJambR", Vector3.new(1.8, 15.0, 1.8), toWorld(5.8, 10.5, 23.5), Enum.Material.Cobblestone, palettes.StoneAncient)
+	createPart(cathedralModel, "PortalInnerJambL", Vector3.new(1.4, 13.0, 1.4), toWorld(-4.4, 9.5, 23.0), Enum.Material.Slate, palettes.StoneWeathered)
+	createPart(cathedralModel, "PortalInnerJambR", Vector3.new(1.4, 13.0, 1.4), toWorld(4.4, 9.5, 23.0), Enum.Material.Slate, palettes.StoneWeathered)
+
+	-- Pointed arch lintels (slanted stone beams meeting at apex)
+	createPart(cathedralModel, "PortalArchL", Vector3.new(5.5, 1.6, 1.6), toWorld(-2.4, 17.5, 23.5, 0, 0, math.rad(34)), Enum.Material.Slate, palettes.StoneAncient)
+	createPart(cathedralModel, "PortalArchR", Vector3.new(5.5, 1.6, 1.6), toWorld(2.4, 17.5, 23.5, 0, 0, math.rad(-34)), Enum.Material.Slate, palettes.StoneAncient)
+	createPart(cathedralModel, "PortalKeystone", Vector3.new(2.4, 2.4, 2.0), toWorld(0, 19.5, 23.5), Enum.Material.Cobblestone, palettes.StoneWeathered)
+
+	-- Carved stone tympanum relief above door
+	createPart(cathedralModel, "PortalTympanum", Vector3.new(7.5, 3.2, 0.8), toWorld(0, 16.0, 22.8), Enum.Material.Slate, palettes.StoneWeathered)
+
+	-- Heavy ancient timber portal doors
+	createPart(
+		cathedralModel,
+		"TimberDoorLeft",
+		Vector3.new(4.2, 11.5, 0.8),
+		toWorld(-2.2, 8.8, 22.6),
+		Enum.Material.WoodPlanks,
+		palettes.WoodBeamDark
+	)
+	-- Right door slightly ajar into the cathedral
+	createPart(
+		cathedralModel,
+		"TimberDoorRight",
+		Vector3.new(4.2, 11.5, 0.8),
+		toWorld(2.0, 8.8, 22.2, 0, math.rad(22), 0),
+		Enum.Material.WoodPlanks,
+		palettes.WoodBeamDark
+	)
+
+	----------------------------------------------------------------------------
+	-- F. ROUND ROSE WINDOW (Glowing Warm Neon Glass in Sunset)
+	----------------------------------------------------------------------------
+	local roseY = 27.5
+	local roseZ = 23.4
+
+	-- Outer stone tracery ring disc
+	createCylinder(
+		cathedralModel,
+		"RoseWindowStoneRim",
+		1.6,
+		13.4,
+		toWorld(0, roseY, roseZ),
+		Enum.Material.Cobblestone,
+		palettes.StoneAncient
+	)
+
+	-- Inner glowing stained glass rose disc
+	local roseGlass = createCylinder(
+		cathedralModel,
+		"RoseWindowGlass",
+		0.6,
+		10.4,
+		toWorld(0, roseY, roseZ + 0.2),
+		Enum.Material.Neon,
+		palettes.RoseWindowGlass or Color3.fromRGB(255, 195, 95),
+		false
+	)
+	roseGlass.CastShadow = false
+
+	-- Radial stone tracery mullions (8-spoke Gothic rose pattern)
+	for spoke = 1, 4 do
+		local rotAngle = (spoke - 1) * (math.pi / 4)
+		local spokeBar = createPart(
+			cathedralModel,
+			"RoseSpoke_" .. spoke,
+			Vector3.new(0.6, 9.8, 0.8),
+			toWorld(0, roseY, roseZ + 0.35, 0, 0, rotAngle),
+			Enum.Material.Slate,
+			palettes.StoneWeathered,
+			false
+		)
+		spokeBar.CastShadow = false
+	end
+
+	-- Center rosette quatrefoil boss
+	createCylinder(
+		cathedralModel,
+		"RoseCenterBoss",
+		1.0,
+		2.8,
+		toWorld(0, roseY, roseZ + 0.4),
+		Enum.Material.Cobblestone,
+		palettes.StoneAncient,
+		false
+	)
+
+	-- Radiant PointLight casting warm sunset amber light from rose window
+	local roseLight = Instance.new("PointLight")
+	roseLight.Name = "RoseWindowLight"
+	roseLight.Color = palettes.RoseWindowGlass or Color3.fromRGB(255, 195, 95)
+	roseLight.Brightness = 3.2
+	roseLight.Range = 28
+	roseLight.Shadows = true
+	roseLight.Parent = roseGlass
+
+	----------------------------------------------------------------------------
+	-- G. WARM GLOWING GOTHIC LANCET WINDOWS (Along Nave Walls & High Altar)
+	----------------------------------------------------------------------------
+	local windowZ = { -23, -9, 5 }
+	for wIdx, wz in ipairs(windowZ) do
+		for _, side in ipairs({ -1, 1 }) do
+			local sideName = if side == -1 then "S" else "N"
+			local wx = side * 13.2
+
+			-- Stone window arch trim
+			createPart(
+				cathedralModel,
+				string.format("LancetTrim_%s_%d", sideName, wIdx),
+				Vector3.new(1.0, 11.0, 3.8),
+				toWorld(wx, 18.0, wz),
+				Enum.Material.Slate,
+				palettes.StoneAncient
+			)
+
+			-- Glowing amber stained glass panel
+			local winGlass = createPart(
+				cathedralModel,
+				string.format("LancetGlass_%s_%d", sideName, wIdx),
+				Vector3.new(0.5, 9.4, 2.6),
+				toWorld(wx, 18.0, wz),
+				Enum.Material.Neon,
+				palettes.WindowAmber or Color3.fromRGB(255, 185, 80),
+				false
+			)
+			winGlass.CastShadow = false
+
+			-- Soft ambient glow from side windows
+			if wIdx == 2 then
+				local wLight = Instance.new("PointLight")
+				wLight.Color = palettes.WindowAmber or Color3.fromRGB(255, 185, 80)
+				wLight.Brightness = 2.0
+				wLight.Range = 16
+				wLight.Shadows = false
+				wLight.Parent = winGlass
+			end
+		end
+	end
+
+	-- High Altar East Window (Apse)
+	local altarGlass = createPart(
+		cathedralModel,
+		"AltarEastWindow",
+		Vector3.new(4.2, 12.0, 0.6),
+		toWorld(0, 19.0, -37.0),
+		Enum.Material.Neon,
+		palettes.WindowAmber or Color3.fromRGB(255, 185, 80),
+		false
+	)
+	altarGlass.CastShadow = false
+
+	-- High Stone Altar Table inside Apse
+	createPart(
+		cathedralModel,
+		"HighAltar",
+		Vector3.new(10.0, 3.2, 4.0),
+		toWorld(0, 5.2, -31.0),
+		Enum.Material.Slate,
+		palettes.StoneAncient
+	)
+	-- Ethereal cyan relic flame on cathedral altar
+	local altarRelic = createPart(
+		cathedralModel,
+		"AltarRelicGlow",
+		Vector3.new(0.8, 1.2, 0.8),
+		toWorld(0, 7.4, -31.0),
+		Enum.Material.Neon,
+		palettes.GlowRuneCyan,
+		false
+	)
+	altarRelic.CastShadow = false
+	local aLight = Instance.new("PointLight")
+	aLight.Color = palettes.GlowRuneCyan
+	aLight.Brightness = 2.2
+	aLight.Range = 14
+	aLight.Parent = altarRelic
+
+	----------------------------------------------------------------------------
+	-- H. ANCIENT OVERGROWN DETAILS (Ivy Clumps & Lookout Corbels)
+	----------------------------------------------------------------------------
+	local ivyPositions = {
+		Vector3.new(-15.8, 7.5, 12),
+		Vector3.new(-15.8, 9.5, -2),
+		Vector3.new(-12.8, 12.0, 26.5),
+		Vector3.new(12.8, 8.5, 26.5),
+		Vector3.new(-5.0, 5.0, 24.0),
+	}
+	for iIdx, ip in ipairs(ivyPositions) do
+		local ivy = createPart(
+			cathedralModel,
+			"CathedralIvy_" .. iIdx,
+			Vector3.new(2.8, 4.5, 1.4),
+			toWorld(ip.X, ip.Y, ip.Z),
+			Enum.Material.LeafyGrass,
+			palettes.GrassLush,
+			false
+		)
+		ivy.CanQuery = false
+		ivy.CastShadow = false
+	end
+
+	-- Fallen ancient column fragment near scenic terrace rim overlooking lake
+	createCylinder(
+		cathedralModel,
+		"FallenCathedralCol",
+		7.0,
+		2.4,
+		toWorld(-18.5, 2.0, -18, 0, math.rad(35), 0),
+		Enum.Material.Slate,
+		palettes.StoneAncient
+	)
+	local cathedralFront = toWorld(0, 0, 34).Position
+	local cathedralGround = TerrainBuilder.getHeight(cathedralFront.X, cathedralFront.Z, config)
+	createBench(cathedralModel, "CathedralFrontBench", Vector3.new(cathedralFront.X, cathedralGround, cathedralFront.Z), palettes.WoodPlank, Enum.Material.WoodPlanks, math.pi)
+end
+
+--------------------------------------------------------------------------------
+-- 10. REVISION 5 INTERACTIVE LANDMARKS
+--------------------------------------------------------------------------------
+local function buildSwingAndBench(parent: Instance, config: any)
+	local palettes = config.PALETTES
+	local interactive = Instance.new("Folder")
+	interactive.Name = "InteractiveLandmarks"
+	interactive.Parent = parent
+
+	-- A compact anchored swing frame beside the spawn viewpoint. It is a
+	-- robust usable seat even before the client visual sway is applied.
+	local swingGround = TerrainBuilder.getHeight(-25, 230, config)
+	local swing = Instance.new("Model")
+	swing.Name = "OakTreeSwing"
+	swing:SetAttribute("IsSwing", true)
+	swing.Parent = interactive
+	createPart(swing, "SwingPostL", Vector3.new(0.9, 10, 0.9), CFrame.new(-29, swingGround + 5, 230), Enum.Material.Wood, palettes.WoodTrunk)
+	createPart(swing, "SwingPostR", Vector3.new(0.9, 10, 0.9), CFrame.new(-17, swingGround + 5, 230), Enum.Material.Wood, palettes.WoodTrunk)
+	createPart(swing, "SwingBeam", Vector3.new(13, 0.9, 0.9), CFrame.new(-23, swingGround + 10, 230), Enum.Material.Wood, palettes.WoodBeamDark)
+	for side = -1, 1, 2 do
+		createPart(swing, "SwingRope_" .. side, Vector3.new(0.18, 7.3, 0.18), CFrame.new(-23 + side * 2.3, swingGround + 6.35, 230), Enum.Material.Fabric, palettes.WoodDark, false)
+	end
+	local swingSeat = createSeat(swing, "SwingSeat", Vector3.new(-23, swingGround + 2.6, 230), palettes.WoodPlank, Enum.Material.WoodPlanks)
+	swingSeat.Size = Vector3.new(4.8, 0.5, 1.5)
+	swingSeat:SetAttribute("SwingSeat", true)
+	local treeBenchGround = TerrainBuilder.getHeight(-42, 224, config)
+	createBench(interactive, "BigTreeBench", Vector3.new(-42, treeBenchGround, 224), palettes.WoodPlank, Enum.Material.WoodPlanks, math.rad(90))
+end
+
+--------------------------------------------------------------------------------
+-- 11. REVISION 11: DECORATIVE PROPS (build v79)
+--     Farmstead around the windmill, rest stop at the highland vista, sunset
+--     lounge on the beach, pavilion garden seats, ruins courtyard and the
+--     cathedral overlook.
+--
+--     The voxel terrain surface sits ~2 studs above TerrainBuilder.getHeight,
+--     so props are grounded with a short downward raycast instead of the
+--     analytic height; that keeps them from sinking into the ground. Legs and
+--     posts are sunk below the sampled surface so nothing floats on a slope.
+--------------------------------------------------------------------------------
+local decorRayParams = RaycastParams.new()
+decorRayParams.RespectCanCollide = true
+decorRayParams.IgnoreWater = true
+
+local function rayGroundY(x: number, z: number, config: any): number
+	local analytic = TerrainBuilder.getHeight(x, z, config)
+	local hit = workspace:Raycast(Vector3.new(x, analytic + 9, z), Vector3.new(0, -40, 0), decorRayParams)
+	if hit then
+		return hit.Position.Y
+	end
+	return analytic + 2.0
+end
+
+-- Mean ground under a rectangular footprint (centre + four corners). Solid
+-- bases are seated just below this line so the downhill side never floats:
+-- sinking a little into the slope is hidden by the terrain, hovering is not.
+local function footGroundY(x: number, z: number, halfX: number, halfZ: number, config: any): number
+	local total = rayGroundY(x, z, config)
+	for _, off in ipairs({
+		Vector2.new(-halfX, -halfZ),
+		Vector2.new(halfX, -halfZ),
+		Vector2.new(-halfX, halfZ),
+		Vector2.new(halfX, halfZ),
+	}) do
+		total += rayGroundY(x + off.X, z + off.Y, config)
+	end
+	return total / 5
+end
+
+local function newPropModel(folder: Instance, name: string): Model
+	local model = Instance.new("Model")
+	model.Name = name
+	model.Parent = folder
+	return model
+end
+
+local function makeSeat(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	cf: CFrame,
+	color: Color3,
+	material: Enum.Material,
+	seatingType: string
+): Seat
+	local seat = Instance.new("Seat")
+	seat.Name = name
+	seat.Size = size
+	seat.CFrame = cf
+	seat.Color = color
+	seat.Material = material
+	seat.Anchored = true
+	seat.CanCollide = true
+	seat.CanTouch = true
+	seat.TopSurface = Enum.SurfaceType.Smooth
+	seat.BottomSurface = Enum.SurfaceType.Smooth
+	seat.Parent = parent
+	seat:SetAttribute("SeatingType", seatingType)
+	return seat
+end
+
+local function addWarmLight(part: Instance, color: Color3, brightness: number, range: number)
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Brightness = brightness
+	light.Range = range
+	light.Shadows = false
+	light.Parent = part
+end
+
+-- Rustic park bench. The seat itself is a Seat part so players can sit on it.
+-- Each leg is grounded where it actually stands and the seat stays level, the
+-- way a real bench is levelled on a slope.
+local function buildDecorBench(
+	folder: Instance,
+	name: string,
+	x: number,
+	z: number,
+	yaw: number,
+	config: any,
+	width: number?,
+	groundBase: number?
+): Model
+	local palettes = config.PALETTES
+	local benchWidth = width or 6.2
+	local model = newPropModel(folder, name)
+	local cf = CFrame.new(x, 0, z) * CFrame.Angles(0, yaw, 0)
+
+	local armOffset = benchWidth * 0.5 - 0.5
+	local legData = {
+		{ Offset = Vector3.new(-armOffset, 0, -0.72), Tall = false },
+		{ Offset = Vector3.new(armOffset, 0, -0.72), Tall = false },
+		{ Offset = Vector3.new(-armOffset, 0, 0.85), Tall = true },
+		{ Offset = Vector3.new(armOffset, 0, 0.85), Tall = true },
+	}
+	local grounds = {}
+	local maxGround = -math.huge
+	for i, leg in ipairs(legData) do
+		local p = cf:PointToWorldSpace(leg.Offset)
+		local gy = groundBase or rayGroundY(p.X, p.Z, config)
+		grounds[i] = gy
+		maxGround = math.max(maxGround, gy)
+	end
+	local seatY = maxGround + 1.9
+
+	makeSeat(model, name .. "_Seat", Vector3.new(benchWidth, 0.38, 2.0), cf * CFrame.new(0, seatY, 0), palettes.WoodPlank, Enum.Material.WoodPlanks, "Bench")
+
+	for i, leg in ipairs(legData) do
+		local p = cf:PointToWorldSpace(leg.Offset)
+		local top = if leg.Tall then seatY + 1.42 else seatY - 0.19
+		local bottom = grounds[i] - 0.45
+		local height = top - bottom
+		createPart(
+			model,
+			name .. "_Leg" .. i,
+			Vector3.new(0.46, height, 0.46),
+			CFrame.new(p.X, bottom + height * 0.5, p.Z) * CFrame.Angles(0, yaw, 0),
+			Enum.Material.Wood,
+			palettes.WoodDark
+		)
+	end
+	createPart(model, name .. "_BackA", Vector3.new(benchWidth, 0.52, 0.26), cf * CFrame.new(0, seatY + 0.85, 0.86) * CFrame.Angles(math.rad(-7), 0, 0), Enum.Material.WoodPlanks, palettes.WoodWarm)
+	createPart(model, name .. "_BackB", Vector3.new(benchWidth, 0.44, 0.26), cf * CFrame.new(0, seatY + 1.38, 0.94) * CFrame.Angles(math.rad(-7), 0, 0), Enum.Material.WoodPlanks, palettes.WoodPlank)
+	return model
+end
+
+local function buildLanternPost(
+	folder: Instance,
+	name: string,
+	x: number,
+	z: number,
+	yaw: number,
+	config: any,
+	withLight: boolean
+)
+	local palettes = config.PALETTES
+	local model = newPropModel(folder, name)
+	local g = footGroundY(x, z, 0.5, 0.5, config)
+	local cf = CFrame.new(x, g, z) * CFrame.Angles(0, yaw, 0)
+
+	createPart(model, name .. "_Post", Vector3.new(0.4, 6.4, 0.4), cf * CFrame.new(0, 2.25, 0), Enum.Material.Wood, palettes.WoodDark)
+	createPart(model, name .. "_Arm", Vector3.new(1.6, 0.22, 0.22), cf * CFrame.new(0.62, 5.42, 0), Enum.Material.Wood, palettes.WoodBeamDark)
+	createPart(model, name .. "_Hook", Vector3.new(0.14, 0.42, 0.14), cf * CFrame.new(1.24, 5.16, 0), Enum.Material.Metal, palettes.StoneDark, false)
+	local lantern = createPart(model, name .. "_Glass", Vector3.new(0.8, 1.0, 0.8), cf * CFrame.new(1.24, 4.55, 0), Enum.Material.Neon, palettes.GlowLantern, false)
+	createPart(model, name .. "_Cap", Vector3.new(1.0, 0.16, 1.0), cf * CFrame.new(1.24, 5.1, 0), Enum.Material.Metal, palettes.StoneDark, false)
+	createPart(model, name .. "_Base", Vector3.new(0.9, 0.14, 0.9), cf * CFrame.new(1.24, 4.02, 0), Enum.Material.Metal, palettes.StoneDark, false)
+	if withLight then
+		addWarmLight(lantern, palettes.GlowLantern, 1.4, 15)
+	end
+	return model
+end
+
+local function buildWell(folder: Instance, name: string, x: number, z: number, config: any)
+	local palettes = config.PALETTES
+	local model = newPropModel(folder, name)
+
+	local ringSum = 0
+	local ringMin = math.huge
+	for i = 0, 9 do
+		local angle = (i / 10) * math.pi * 2
+		local sx, sz = x + math.cos(angle) * 1.95, z + math.sin(angle) * 1.95
+		local gy = rayGroundY(sx, sz, config)
+		ringSum += gy
+		ringMin = math.min(ringMin, gy)
+		createPart(
+			model,
+			name .. "_Stone" .. i,
+			Vector3.new(1.35, 1.7, 1.0),
+			CFrame.new(sx, gy + 0.55, sz) * CFrame.Angles(0, -angle, 0),
+			Enum.Material.Cobblestone,
+			palettes.StoneWeathered
+		)
+	end
+	local ringGround = ringSum / 10
+
+	local water = createCylinder(
+		model,
+		name .. "_Water",
+		0.14,
+		3.5,
+		CFrame.new(x, ringMin + 1.15, z) * CFrame.Angles(0, 0, math.rad(90)),
+		Enum.Material.Glass,
+		palettes.WaterDeep,
+		false
+	)
+	water.Transparency = 0.2
+
+	local topY = ringGround + 5.6
+	for _, sx in ipairs({ -1, 1 }) do
+		for _, sz in ipairs({ -1, 1 }) do
+			local px, pz = x + sx * 2.0, z + sz * 1.05
+			local pgy = rayGroundY(px, pz, config)
+			local height = topY - (pgy - 0.8)
+			createPart(model, name .. "_Post" .. sx .. "_" .. sz, Vector3.new(0.38, height, 0.38), CFrame.new(px, (pgy - 0.8) + height * 0.5, pz), Enum.Material.Wood, palettes.WoodDark)
+		end
+	end
+	createPart(model, name .. "_BeamF", Vector3.new(4.9, 0.36, 0.36), CFrame.new(x, topY - 0.6, z - 1.05), Enum.Material.Wood, palettes.WoodBeamDark)
+	createPart(model, name .. "_BeamB", Vector3.new(4.9, 0.36, 0.36), CFrame.new(x, topY - 0.6, z + 1.05), Enum.Material.Wood, palettes.WoodBeamDark)
+	createPart(model, name .. "_RoofL", Vector3.new(5.6, 0.28, 2.0), CFrame.new(x, topY + 0.16, z - 0.7) * CFrame.Angles(math.rad(-33), 0, 0), Enum.Material.WoodPlanks, palettes.RoofTerracotta)
+	createPart(model, name .. "_RoofR", Vector3.new(5.6, 0.28, 2.0), CFrame.new(x, topY + 0.16, z + 0.7) * CFrame.Angles(math.rad(33), 0, 0), Enum.Material.WoodPlanks, palettes.RoofTerracotta)
+	createPart(model, name .. "_Ridge", Vector3.new(5.7, 0.22, 0.4), CFrame.new(x, topY + 0.65, z), Enum.Material.Wood, palettes.RoofTerracottaLight)
+
+	createPart(model, name .. "_Crank", Vector3.new(4.2, 0.24, 0.24), CFrame.new(x, ringGround + 4.2, z), Enum.Material.Wood, palettes.WoodBeamDark)
+	createPart(model, name .. "_Rope", Vector3.new(0.1, 1.7, 0.1), CFrame.new(x, ringGround + 3.3, z), Enum.Material.Fabric, palettes.WoodDark, false)
+	local bucket = createCylinder(model, name .. "_Bucket", 0.62, 0.9, CFrame.new(x, ringGround + 2.2, z), Enum.Material.WoodPlanks, palettes.WoodWarm)
+	bucket.CanCollide = false
+end
+
+local function buildPicnicTable(folder: Instance, name: string, x: number, z: number, yaw: number, config: any)
+	local palettes = config.PALETTES
+	local model = newPropModel(folder, name)
+	local g = footGroundY(x, z, 3.3, 2.4, config)
+	local cf = CFrame.new(x, 0, z) * CFrame.Angles(0, yaw, 0)
+	local topY = g + 2.58
+
+	createPart(model, name .. "_Top", Vector3.new(6.6, 0.34, 2.9), cf * CFrame.new(0, topY, 0), Enum.Material.WoodPlanks, palettes.WoodWarm)
+	for i, row in ipairs({ -1, 1 }) do
+		createPart(model, name .. "_Frame" .. i, Vector3.new(6.9, 0.22, 0.3), cf * CFrame.new(0, topY - 0.24, row * 1.28), Enum.Material.Wood, palettes.WoodBeamDark)
+		makeSeat(model, name .. "_Seat" .. i, Vector3.new(6.4, 0.32, 1.0), cf * CFrame.new(0, g + 1.42, row * 1.95), palettes.WoodPlank, Enum.Material.WoodPlanks, "Bench")
+		createPart(model, name .. "_SeatRail" .. i, Vector3.new(6.6, 0.2, 0.28), cf * CFrame.new(0, g + 1.18, row * 2.42), Enum.Material.Wood, palettes.WoodBeamDark, false)
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		for _, sz in ipairs({ -1, 1 }) do
+			local p = cf:PointToWorldSpace(Vector3.new(sx * 2.6, 0, sz * 1.3))
+			local pgy = rayGroundY(p.X, p.Z, config) - 0.4
+			local top = topY - 0.2
+			local height = top - pgy
+			createPart(model, name .. "_Trestle" .. sx .. "_" .. sz, Vector3.new(0.42, height, 0.42), CFrame.new(p.X, pgy + height * 0.5, p.Z) * CFrame.Angles(0, yaw, 0), Enum.Material.Wood, palettes.WoodDark)
+		end
+		createPart(model, name .. "_TrestleBar" .. sx, Vector3.new(0.3, 0.24, 2.9), cf * CFrame.new(sx * 2.6, g + 1.1, 0), Enum.Material.Wood, palettes.WoodBeamDark, false)
+	end
+
+	-- Picnic dressing: a wicker basket, two plates and a clay jug.
+	createPart(model, name .. "_Basket", Vector3.new(1.2, 0.7, 0.9), cf * CFrame.new(-1.6, topY + 0.52, 0.2), Enum.Material.Fabric, palettes.HayGoldDark)
+	createPart(model, name .. "_BasketLid", Vector3.new(1.26, 0.16, 0.96), cf * CFrame.new(-1.6, topY + 0.93, 0.2), Enum.Material.Fabric, palettes.HayGold, false)
+	for i, px in ipairs({ 0.4, 1.5 }) do
+		createCylinder(model, name .. "_Plate" .. i, 0.08, 0.85, cf * CFrame.new(px, topY + 0.2, 0.5) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.SmoothPlastic, palettes.CanvasSail, false)
+	end
+	createCylinder(model, name .. "_Jug", 0.7, 0.5, cf * CFrame.new(2.2, topY + 0.5, -0.7) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.SmoothPlastic, palettes.TerracottaPot, false)
+end
+
+local function buildCampfire(folder: Instance, name: string, x: number, z: number, config: any)
+	local palettes = config.PALETTES
+	local model = newPropModel(folder, name)
+	local g = rayGroundY(x, z, config)
+
+	for i = 0, 8 do
+		local angle = (i / 9) * math.pi * 2 + 0.2
+		local sx, sz = x + math.cos(angle) * 1.62, z + math.sin(angle) * 1.62
+		local sgy = rayGroundY(sx, sz, config)
+		createPart(
+			model,
+			name .. "_Hearth" .. i,
+			Vector3.new(0.9, 0.68, 0.66),
+			CFrame.new(sx, sgy + 0.24, sz) * CFrame.Angles(0.08, -angle, 0.12),
+			Enum.Material.Cobblestone,
+			if i % 2 == 0 then palettes.StoneWeathered else palettes.StoneDark
+		)
+	end
+	createPart(model, name .. "_Ash", Vector3.new(3.2, 0.16, 3.2), CFrame.new(x, g + 0.04, z), Enum.Material.Sand, palettes.StoneDark, false)
+	for i = 0, 3 do
+		local angle = i * 1.57 + 0.45
+		createCylinder(
+			model,
+			name .. "_Log" .. i,
+			2.2,
+			0.34,
+			CFrame.new(x + math.cos(angle) * 0.45, g + 0.62, z + math.sin(angle) * 0.45) * CFrame.Angles(math.rad(32), -angle, 0),
+			Enum.Material.Wood,
+			palettes.WoodTrunk
+		)
+	end
+	local ember = createPart(model, name .. "_Ember", Vector3.new(1.5, 0.1, 1.5), CFrame.new(x, g + 0.2, z), Enum.Material.Neon, palettes.GlowEmber, false)
+	local flameCore = createPart(model, name .. "_FlameCore", Vector3.new(0.72, 1.5, 0.56), CFrame.new(x, g + 1.0, z) * CFrame.Angles(0, 0.5, 0.06), Enum.Material.Neon, Color3.fromRGB(255, 168, 70), false)
+	flameCore.Transparency = 0.25
+	local flameTip = createPart(model, name .. "_FlameTip", Vector3.new(0.34, 1.15, 0.3), CFrame.new(x + 0.1, g + 1.72, z) * CFrame.Angles(0.12, 1.1, -0.08), Enum.Material.Neon, Color3.fromRGB(255, 220, 130), false)
+	flameTip.Transparency = 0.35
+	addWarmLight(ember, Color3.fromRGB(255, 158, 78), 2.0, 18)
+
+	local attachment = Instance.new("Attachment")
+	attachment.Parent = ember
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Color = ColorSequence.new(Color3.fromRGB(255, 198, 96), Color3.fromRGB(255, 108, 40))
+	emitter.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.4),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.42),
+		NumberSequenceKeypoint.new(1, 0.05),
+	})
+	emitter.Lifetime = NumberRange.new(0.6, 1.15)
+	emitter.Rate = 20
+	emitter.Speed = NumberRange.new(1.4, 2.6)
+	emitter.SpreadAngle = Vector2.new(16, 16)
+	emitter.Acceleration = Vector3.new(0, 6, 0)
+	emitter.LightEmission = 1
+	emitter.LightInfluence = 0
+	emitter.Parent = ember
+end
+
+local function buildHayBale(folder: Instance, name: string, x: number, z: number, yaw: number, config: any, lift: number?)
+	local palettes = config.PALETTES
+	local model = newPropModel(folder, name)
+	local g = footGroundY(x, z, 1.2, 1.2, config) + (lift or 0)
+	local cf = CFrame.new(x, g, z) * CFrame.Angles(0, yaw, 0)
+
+	createPart(model, name .. "_Bale", Vector3.new(2.9, 1.55, 1.8), cf * CFrame.new(0, 0.72, 0), Enum.Material.Fabric, palettes.HayGold)
+	for _, sx in ipairs({ -0.75, 0.75 }) do
+		createPart(model, name .. "_Twine" .. sx, Vector3.new(0.14, 1.62, 1.86), cf * CFrame.new(sx, 0.72, 0), Enum.Material.Fabric, palettes.HayGoldDark, false)
+	end
+end
+
+local function buildBarrel(folder: Instance, name: string, x: number, z: number, config: any)
+	local palettes = config.PALETTES
+	local model = newPropModel(folder, name)
+	local g = footGroundY(x, z, 0.85, 0.85, config)
+
+	createCylinder(model, name .. "_Body", 1.85, 1.72, CFrame.new(x, g + 0.72, z) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.WoodPlanks, palettes.WoodWarm)
+	for i, hy in ipairs({ 0.22, 1.22 }) do
+		createCylinder(model, name .. "_Hoop" .. i, 0.16, 1.78, CFrame.new(x, g + hy, z) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Metal, palettes.StoneDark, false)
+	end
+	createCylinder(model, name .. "_Lid", 0.1, 1.6, CFrame.new(x, g + 1.68, z) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.WoodPlanks, palettes.WoodDark, false)
+end
+
+local function buildCrate(folder: Instance, name: string, x: number, z: number, yaw: number, config: any)
+	local palettes = config.PALETTES
+	local model = newPropModel(folder, name)
+	local g = footGroundY(x, z, 1.35, 1.35, config)
+	local cf = CFrame.new(x, g, z) * CFrame.Angles(0, yaw, 0)
+
+	createPart(model, name .. "_Box", Vector3.new(2.0, 2.0, 2.0), cf * CFrame.new(0, 0.92, 0), Enum.Material.WoodPlanks, palettes.WoodPlank)
+	for _, sx in ipairs({ -0.94, 0.94 }) do
+		createPart(model, name .. "_Slat" .. sx, Vector3.new(0.18, 2.06, 0.1), cf * CFrame.new(sx, 0.92, 1.01), Enum.Material.Wood, palettes.WoodBeamDark, false)
+	end
+	createPart(model, name .. "_BraceA", Vector3.new(2.5, 0.16, 0.08), cf * CFrame.new(0, 0.92, 1.02) * CFrame.Angles(0, 0, math.rad(40)), Enum.Material.Wood, palettes.WoodBeamDark, false)
+	createPart(model, name .. "_BraceB", Vector3.new(2.5, 0.16, 0.08), cf * CFrame.new(0, 0.92, 1.02) * CFrame.Angles(0, 0, math.rad(-40)), Enum.Material.Wood, palettes.WoodBeamDark, false)
+	createPart(model, name .. "_Lid", Vector3.new(2.06, 0.14, 2.06), cf * CFrame.new(0, 1.98, 0), Enum.Material.WoodPlanks, palettes.WoodWarm, false)
+end
+
+local function buildScarecrow(folder: Instance, name: string, x: number, z: number, yaw: number, config: any)
+	local palettes = config.PALETTES
+	local model = newPropModel(folder, name)
+	local g = footGroundY(x, z, 0.8, 0.8, config)
+	local cf = CFrame.new(x, g, z) * CFrame.Angles(0, yaw, 0)
+
+	createPart(model, name .. "_Post", Vector3.new(0.4, 8.3, 0.4), cf * CFrame.new(0, 2.45, 0), Enum.Material.Wood, palettes.WoodTrunk)
+	createPart(model, name .. "_Arms", Vector3.new(4.4, 0.3, 0.3), cf * CFrame.new(0, 5.1, 0) * CFrame.Angles(0, 0, math.rad(3)), Enum.Material.Wood, palettes.WoodDark)
+	createPart(model, name .. "_Body", Vector3.new(2.2, 2.4, 0.9), cf * CFrame.new(0, 3.7, 0), Enum.Material.Fabric, palettes.HayGold, false)
+	createPart(model, name .. "_Collar", Vector3.new(2.4, 0.3, 1.0), cf * CFrame.new(0, 4.9, 0), Enum.Material.Fabric, palettes.HayGoldDark, false)
+	for _, sx in ipairs({ -1, 1 }) do
+		createPart(model, name .. "_Sleeve" .. sx, Vector3.new(1.5, 0.5, 0.5), cf * CFrame.new(sx * 1.5, 5.05, 0), Enum.Material.Fabric, palettes.HayGoldDark, false)
+	end
+	local head = createPart(model, name .. "_Head", Vector3.new(1.0, 1.0, 1.0), cf * CFrame.new(0, 5.9, 0), Enum.Material.Fabric, palettes.HayGold, false)
+	head.Shape = Enum.PartType.Ball
+	createPart(model, name .. "_HatBrim", Vector3.new(2.2, 0.18, 2.2), cf * CFrame.new(0, 6.4, 0), Enum.Material.Fabric, palettes.HayGoldDark, false)
+	createPart(model, name .. "_HatCrown", Vector3.new(1.3, 0.7, 1.3), cf * CFrame.new(0, 6.78, 0), Enum.Material.Fabric, palettes.HayGoldDark, false)
+	createPart(model, name .. "_Nose", Vector3.new(0.16, 0.16, 0.5), cf * CFrame.new(0, 5.92, 0.62), Enum.Material.Wood, palettes.WoodDark, false)
+end
+
+-- Open timber shelter (gubug): four grounded posts carry a gabled roof; a
+-- stone footing levels the uneven ground, and a bench + side table sit inside.
+local function buildShelter(folder: Instance, name: string, x: number, z: number, yaw: number, config: any)
+	local palettes = config.PALETTES
+	local model = newPropModel(folder, name)
+	local cf = CFrame.new(x, 0, z) * CFrame.Angles(0, yaw, 0)
+
+	local postOffsets = {
+		Vector3.new(-3.4, 0, -2.5),
+		Vector3.new(3.4, 0, -2.5),
+		Vector3.new(-3.4, 0, 2.5),
+		Vector3.new(3.4, 0, 2.5),
+	}
+	local grounds = {}
+	local maxGround = -math.huge
+	for i, off in ipairs(postOffsets) do
+		local p = cf:PointToWorldSpace(off)
+		local gy = rayGroundY(p.X, p.Z, config)
+		grounds[i] = gy
+		maxGround = math.max(maxGround, gy)
+	end
+	local padTop = maxGround + 0.14
+
+	local pad = createPart(model, name .. "_Pad", Vector3.new(8.0, 1.8, 6.2), cf * CFrame.new(0, padTop - 0.9, 0), Enum.Material.Cobblestone, palettes.StoneWeathered)
+	pad.CanCollide = true
+
+	-- Bench along the back wall (facing out of the shelter) and a side table.
+	local benchCenter = cf:PointToWorldSpace(Vector3.new(0, 0, -1.15))
+	buildDecorBench(model, name .. "_Bench", benchCenter.X, benchCenter.Z, yaw + math.pi, config, 5.4, padTop)
+	local tableCenter = cf:PointToWorldSpace(Vector3.new(2.35, 0, 0.35))
+	createPart(model, name .. "_TableTop", Vector3.new(1.5, 0.18, 1.5), CFrame.new(tableCenter.X, padTop + 1.62, tableCenter.Z) * CFrame.Angles(0, yaw, 0), Enum.Material.WoodPlanks, palettes.WoodWarm)
+	createPart(model, name .. "_TableLeg", Vector3.new(0.45, 1.7, 0.45), CFrame.new(tableCenter.X, padTop + 0.75, tableCenter.Z) * CFrame.Angles(0, yaw, 0), Enum.Material.Wood, palettes.WoodDark)
+	local mug = createCylinder(model, name .. "_Mug", 0.34, 0.38, CFrame.new(tableCenter.X, padTop + 1.86, tableCenter.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.SmoothPlastic, palettes.TerracottaPot, false)
+	mug.CanCollide = false
+
+	local topY = padTop + 6.0
+	for i, off in ipairs(postOffsets) do
+		local p = cf:PointToWorldSpace(off)
+		local bottom = grounds[i] - 1.1
+		local height = topY - bottom
+		createPart(model, name .. "_Post" .. i, Vector3.new(0.62, height, 0.62), CFrame.new(p.X, bottom + height * 0.5, p.Z) * CFrame.Angles(0, yaw, 0), Enum.Material.Wood, palettes.WoodDark)
+	end
+	for _, sz in ipairs({ -1, 1 }) do
+		createPart(model, name .. "_Beam" .. sz, Vector3.new(7.9, 0.44, 0.42), cf * CFrame.new(0, topY + 0.25, sz * 2.5), Enum.Material.Wood, palettes.WoodBeamDark)
+	end
+	createPart(model, name .. "_Ridge", Vector3.new(8.6, 0.4, 0.42), cf * CFrame.new(0, topY + 1.95, 0), Enum.Material.Wood, palettes.WoodBeamDark)
+	createPart(model, name .. "_RoofL", Vector3.new(9.2, 0.3, 3.7), cf * CFrame.new(0, topY + 1.15, -1.62) * CFrame.Angles(math.rad(-30), 0, 0), Enum.Material.WoodPlanks, palettes.RoofTerracotta)
+	createPart(model, name .. "_RoofR", Vector3.new(9.2, 0.3, 3.7), cf * CFrame.new(0, topY + 1.15, 1.62) * CFrame.Angles(math.rad(30), 0, 0), Enum.Material.WoodPlanks, palettes.RoofTerracotta)
+
+	-- Back wall of vertical planks (open on the other three sides).
+	for i = -2, 2 do
+		createPart(model, name .. "_Wall" .. i, Vector3.new(1.18, 4.4, 0.22), cf * CFrame.new(i * 1.24, padTop + 2.4, -2.46), Enum.Material.WoodPlanks, palettes.WoodPlank)
+	end
+
+	return model
+end
+
+local function buildTreeSwing(folder: Instance, name: string, x: number, z: number, yaw: number, config: any)
+	local palettes = config.PALETTES
+	local model = newPropModel(folder, name)
+	model:SetAttribute("IsSwing", true)
+
+	local cf = CFrame.new(x, 0, z) * CFrame.Angles(0, yaw, 0)
+	local left = cf:PointToWorldSpace(Vector3.new(-5.5, 0, 0))
+	local right = cf:PointToWorldSpace(Vector3.new(5.5, 0, 0))
+	local gl = rayGroundY(left.X, left.Z, config)
+	local gr = rayGroundY(right.X, right.Z, config)
+	local topY = math.max(gl, gr) + 7.6
+
+	for i, p in ipairs({ left, right }) do
+		local gy = if i == 1 then gl else gr
+		local bottom = gy - 1.2
+		createPart(model, name .. "_Post" .. i, Vector3.new(0.55, topY - bottom, 0.55), CFrame.new(p.X, (topY + bottom) * 0.5, p.Z) * CFrame.Angles(0, yaw, 0), Enum.Material.Wood, palettes.WoodDark)
+		local braceBase = cf:PointToWorldSpace(Vector3.new(if i == 1 then -3.6 else 3.6, 0, 1.9))
+		local bg = rayGroundY(braceBase.X, braceBase.Z, config)
+		local topPoint = Vector3.new(p.X, topY - 1.6, p.Z)
+		local basePoint = Vector3.new(braceBase.X, bg, braceBase.Z)
+		local braceMid = (topPoint + basePoint) * 0.5
+		local delta = topPoint - basePoint
+		createPart(model, name .. "_Brace" .. i, Vector3.new(0.42, 0.42, delta.Magnitude), CFrame.lookAt(braceMid, topPoint), Enum.Material.Wood, palettes.WoodBeamDark)
+	end
+
+	createPart(model, name .. "_Beam", Vector3.new(11.7, 0.5, 0.5), cf * CFrame.new(0, topY + 0.28, 0), Enum.Material.Wood, palettes.WoodBeamDark)
+
+	local seatY = topY - 4.9
+	for _, sx in ipairs({ -1, 1 }) do
+		local rope = createPart(model, name .. "_Rope" .. sx, Vector3.new(0.13, topY - seatY - 0.1, 0.13), cf * CFrame.new(sx * 1.85, (topY + seatY) * 0.5, 0), Enum.Material.Fabric, palettes.WoodDark, false)
+		rope.CanCollide = false
+	end
+	local seat = makeSeat(model, "SwingSeat", Vector3.new(4.6, 0.38, 1.6), cf * CFrame.new(0, seatY, 0), palettes.WoodPlank, Enum.Material.WoodPlanks, "Swing")
+	seat:SetAttribute("SwingSeat", true)
+	return model
+end
+
+local function buildBirdhouse(folder: Instance, name: string, x: number, z: number, yaw: number, config: any)
+	local palettes = config.PALETTES
+	local model = newPropModel(folder, name)
+	local g = footGroundY(x, z, 0.4, 0.4, config)
+	local cf = CFrame.new(x, g, z) * CFrame.Angles(0, yaw, 0)
+
+	createPart(model, name .. "_Post", Vector3.new(0.34, 5.6, 0.34), cf * CFrame.new(0, 2.1, 0), Enum.Material.Wood, palettes.WoodDark)
+	createPart(model, name .. "_House", Vector3.new(1.3, 1.2, 1.1), cf * CFrame.new(0, 5.15, 0), Enum.Material.WoodPlanks, palettes.WoodWarm)
+	createPart(model, name .. "_RoofL", Vector3.new(1.7, 0.12, 0.78), cf * CFrame.new(0, 5.95, -0.34) * CFrame.Angles(math.rad(-34), 0, 0), Enum.Material.WoodPlanks, palettes.RoofTerracotta)
+	createPart(model, name .. "_RoofR", Vector3.new(1.7, 0.12, 0.78), cf * CFrame.new(0, 5.95, 0.34) * CFrame.Angles(math.rad(34), 0, 0), Enum.Material.WoodPlanks, palettes.RoofTerracotta)
+	local hole = createCylinder(model, name .. "_Hole", 0.12, 0.42, cf * CFrame.new(0, 5.3, 0.56) * CFrame.Angles(0, math.rad(90), math.rad(90)), Enum.Material.SmoothPlastic, Color3.fromRGB(38, 28, 22), false)
+	hole.CanCollide = false
+	createCylinder(model, name .. "_Perch", 0.5, 0.12, cf * CFrame.new(0, 4.9, 0.78) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Wood, palettes.WoodDark, false)
+end
+
+local function buildPlanter(folder: Instance, name: string, x: number, z: number, yaw: number, config: any)
+	local palettes = config.PALETTES
+	local model = newPropModel(folder, name)
+	local g = footGroundY(x, z, 1.45, 1.05, config)
+	local cf = CFrame.new(x, g, z) * CFrame.Angles(0, yaw, 0)
+	local flowerColors = { palettes.FlowerAsterCoral, palettes.FlowerDandelionYellow, palettes.FlowerCeciliaWhite, palettes.FlowerAsterLilac }
+
+	createPart(model, name .. "_Box", Vector3.new(2.9, 2.2, 2.1), cf * CFrame.new(0, 0.25, 0), Enum.Material.Slate, palettes.StoneWeathered)
+	createPart(model, name .. "_Rim", Vector3.new(3.1, 0.22, 2.3), cf * CFrame.new(0, 1.42, 0), Enum.Material.Slate, palettes.StoneAncient, false)
+	createPart(model, name .. "_Soil", Vector3.new(2.4, 0.3, 1.6), cf * CFrame.new(0, 1.32, 0), Enum.Material.Ground, palettes.SoilDark, false)
+	createPart(model, name .. "_Bush", Vector3.new(1.9, 0.95, 1.35), cf * CFrame.new(0, 1.77, 0) * CFrame.Angles(0, 0.4, 0.05), Enum.Material.Grass, palettes.BushLush, false)
+	for i = 1, 6 do
+		local angle = i * 2.399
+		local radius = 0.4 + (i % 3) * 0.38
+		createPart(
+			model,
+			name .. "_Flower" .. i,
+			Vector3.new(0.3, 0.3, 0.3),
+			cf * CFrame.new(math.cos(angle) * radius, 2.17 + (i % 2) * 0.16, math.sin(angle) * radius * 0.62),
+			Enum.Material.SmoothPlastic,
+			flowerColors[(i % 4) + 1],
+			false
+		)
+	end
+end
+
+local function buildParasol(folder: Instance, name: string, x: number, z: number, yaw: number, config: any)
+	local palettes = config.PALETTES
+	local model = newPropModel(folder, name)
+	local g = footGroundY(x, z, 0.9, 0.9, config)
+
+	createCylinder(model, name .. "_Base", 0.42, 2.6, CFrame.new(x, g + 0.1, z) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Slate, palettes.StoneWeathered)
+	createPart(model, name .. "_Pole", Vector3.new(0.28, 8.2, 0.28), CFrame.new(x, g + 4.1, z), Enum.Material.Wood, palettes.WoodWarm)
+	createPart(model, name .. "_Hub", Vector3.new(0.7, 0.3, 0.7), CFrame.new(x, g + 7.85, z), Enum.Material.Wood, palettes.WoodDark, false)
+	for i = 0, 7 do
+		local panelYaw = yaw + math.rad(i * 45)
+		local color = if i % 2 == 0 then palettes.CanvasSail else palettes.BlanketRose
+		local panel = createPart(
+			model,
+			name .. "_Panel" .. i,
+			Vector3.new(4.3, 0.12, 2.3),
+			CFrame.new(x, g + 7.65, z) * CFrame.Angles(0, panelYaw, 0) * CFrame.new(2.0, 0, 0) * CFrame.Angles(0, 0, math.rad(-13)),
+			Enum.Material.Fabric,
+			color,
+			false
+		)
+		panel.CastShadow = true
+	end
+	local finial = createPart(model, name .. "_Finial", Vector3.new(0.4, 0.5, 0.4), CFrame.new(x, g + 8.35, z), Enum.Material.Wood, palettes.WoodDark, false)
+	finial.Shape = Enum.PartType.Ball
+end
+
+local function buildLounger(folder: Instance, name: string, x: number, z: number, yaw: number, config: any)
+	local palettes = config.PALETTES
+	local model = newPropModel(folder, name)
+	local g = footGroundY(x, z, 1.3, 2.7, config)
+	local cf = CFrame.new(x, g, z) * CFrame.Angles(0, yaw, 0)
+
+	for _, sx in ipairs({ -1, 1 }) do
+		createPart(model, name .. "_Rail" .. sx, Vector3.new(0.24, 0.3, 5.2), cf * CFrame.new(sx * 1.05, 0.95, 0), Enum.Material.Wood, palettes.WoodWarm)
+		createPart(model, name .. "_LegF" .. sx, Vector3.new(0.26, 1.5, 0.26), cf * CFrame.new(sx * 0.95, 0.3, -2.1), Enum.Material.Wood, palettes.WoodDark)
+		createPart(model, name .. "_LegB" .. sx, Vector3.new(0.26, 1.5, 0.26), cf * CFrame.new(sx * 0.95, 0.3, 1.9), Enum.Material.Wood, palettes.WoodDark)
+	end
+	for i = 0, 4 do
+		createPart(model, name .. "_Slat" .. i, Vector3.new(2.3, 0.14, 0.62), cf * CFrame.new(0, 1.08, -1.9 + i * 0.86), Enum.Material.WoodPlanks, palettes.WoodPlank, false)
+	end
+	createPart(model, name .. "_BackFrame", Vector3.new(2.3, 0.18, 2.2), cf * CFrame.new(0, 1.72, 2.0) * CFrame.Angles(math.rad(-38), 0, 0), Enum.Material.WoodPlanks, palettes.WoodPlank)
+	createPart(model, name .. "_Pillow", Vector3.new(1.7, 0.3, 0.95), cf * CFrame.new(0, 2.02, 2.32) * CFrame.Angles(math.rad(-38), 0, 0), Enum.Material.Fabric, palettes.CushionSand, false)
+	createPart(model, name .. "_Cushion", Vector3.new(2.0, 0.24, 3.1), cf * CFrame.new(0, 1.25, -0.55), Enum.Material.Fabric, palettes.CushionSand, false)
+	local towel = createCylinder(model, name .. "_Towel", 1.9, 0.42, cf * CFrame.new(0, 1.45, -2.15) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Fabric, palettes.CanvasSail, false)
+	towel.CanCollide = false
+end
+
+local function buildBeachBlanket(folder: Instance, name: string, x: number, z: number, yaw: number, config: any)
+	local palettes = config.PALETTES
+	local model = newPropModel(folder, name)
+	local g = footGroundY(x, z, 2.6, 2.4, config)
+	local cf = CFrame.new(x, g + 0.05, z) * CFrame.Angles(0, yaw, 0)
+
+	createPart(model, name .. "_Cloth", Vector3.new(5.3, 0.1, 4.8), cf, Enum.Material.Fabric, palettes.BlanketRose, false)
+	createPart(model, name .. "_StripeA", Vector3.new(5.3, 0.11, 0.6), cf * CFrame.new(0, 0.02, -1.2), Enum.Material.Fabric, palettes.BlanketCream, false)
+	createPart(model, name .. "_StripeB", Vector3.new(5.3, 0.11, 0.6), cf * CFrame.new(0, 0.02, 1.2), Enum.Material.Fabric, palettes.BlanketCream, false)
+	createPart(model, name .. "_StripeC", Vector3.new(0.6, 0.11, 4.8), cf * CFrame.new(-1.5, 0.02, 0), Enum.Material.Fabric, palettes.BlanketCream, false)
+	createPart(model, name .. "_StripeD", Vector3.new(0.6, 0.11, 4.8), cf * CFrame.new(1.5, 0.02, 0), Enum.Material.Fabric, palettes.BlanketCream, false)
+
+	createPart(model, name .. "_Basket", Vector3.new(1.3, 0.8, 0.95), cf * CFrame.new(-1.3, 0.45, 1.6), Enum.Material.Fabric, palettes.HayGoldDark)
+	createPart(model, name .. "_BasketLid", Vector3.new(1.36, 0.14, 1.0), cf * CFrame.new(-1.3, 0.92, 1.6), Enum.Material.Fabric, palettes.HayGold, false)
+	for i, px in ipairs({ 0.2, 1.4 }) do
+		createCylinder(model, name .. "_Plate" .. i, 0.07, 0.9, cf * CFrame.new(px, 0.14, -0.4) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.SmoothPlastic, palettes.CanvasSail, false)
+	end
+	for i = 0, 2 do
+		local apple = createPart(model, name .. "_Apple" .. i, Vector3.new(0.34, 0.34, 0.34), cf * CFrame.new(0.9 + i * 0.42, 0.24, 0.9 - i * 0.3), Enum.Material.SmoothPlastic, Color3.fromRGB(196, 74, 58), false)
+		apple.Shape = Enum.PartType.Ball
+	end
+end
+
+local function buildBrazier(folder: Instance, name: string, x: number, z: number, config: any)
+	local palettes = config.PALETTES
+	local model = newPropModel(folder, name)
+	local g = footGroundY(x, z, 1.0, 1.0, config)
+
+	createCylinder(model, name .. "_Pedestal", 1.5, 1.15, CFrame.new(x, g + 0.6, z) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Slate, palettes.StoneDark)
+	createCylinder(model, name .. "_Bowl", 0.55, 2.5, CFrame.new(x, g + 1.55, z) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Cobblestone, palettes.StoneWeathered)
+	local coals = createCylinder(model, name .. "_Coals", 0.12, 2.0, CFrame.new(x, g + 1.84, z) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Neon, palettes.GlowEmber, false)
+	local flame = createPart(model, name .. "_Flame", Vector3.new(0.7, 1.25, 0.55), CFrame.new(x, g + 2.4, z) * CFrame.Angles(0, 0.6, 0.05), Enum.Material.Neon, Color3.fromRGB(255, 172, 74), false)
+	flame.Transparency = 0.28
+	addWarmLight(coals, Color3.fromRGB(255, 164, 82), 1.7, 16)
+end
+
+local function buildAncientUrn(folder: Instance, name: string, x: number, z: number, yaw: number, config: any)
+	local palettes = config.PALETTES
+	local model = newPropModel(folder, name)
+	local g = footGroundY(x, z, 0.9, 0.9, config)
+	local cf = CFrame.new(x, g, z) * CFrame.Angles(0, yaw, 0)
+
+	createCylinder(model, name .. "_Foot", 0.35, 1.7, cf * CFrame.new(0, 0.1, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Slate, palettes.StoneDark)
+	createCylinder(model, name .. "_Belly", 1.5, 2.3, cf * CFrame.new(0, 0.95, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Slate, palettes.StoneWeathered)
+	createCylinder(model, name .. "_Neck", 0.4, 1.2, cf * CFrame.new(0, 1.85, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Slate, palettes.StoneWeathered)
+	createCylinder(model, name .. "_Lip", 0.22, 1.7, cf * CFrame.new(0, 2.12, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Slate, palettes.StoneAncient)
+	createPart(model, name .. "_Plant", Vector3.new(1.5, 0.8, 1.2), cf * CFrame.new(0, 2.42, 0) * CFrame.Angles(0, 0.5, 0.04), Enum.Material.Grass, palettes.BushLush, false)
+	for i = 1, 3 do
+		local angle = i * 2.1
+		createPart(model, name .. "_Flower" .. i, Vector3.new(0.26, 0.26, 0.26), cf * CFrame.new(math.cos(angle) * 0.45, 2.78 + (i % 2) * 0.12, math.sin(angle) * 0.4), Enum.Material.SmoothPlastic, if i % 2 == 0 then palettes.FlowerAsterLilac else palettes.FlowerCeciliaWhite, false)
+	end
+end
+
+local function buildDecorProps(parent: Instance, config: any)
+	local folder = Instance.new("Folder")
+	folder.Name = "DecorProps"
+	folder.Parent = parent
+
+	local interactive = parent:FindFirstChild("InteractiveLandmarks")
+	if not interactive then
+		interactive = Instance.new("Folder")
+		interactive.Name = "InteractiveLandmarks"
+		interactive.Parent = parent
+	end
+
+	-- Props must stand on the terrain, never on a prop grounded before them
+	-- (a stacked hay bale would otherwise raycast the bale below it).
+	decorRayParams.FilterType = Enum.RaycastFilterType.Exclude
+	decorRayParams.FilterDescendantsInstances = { folder, interactive }
+
+	-- A. Windmill farmstead --------------------------------------------------
+	buildWell(folder, "FarmWell", -248, 44.5, config)
+	buildPicnicTable(folder, "FarmPicnic", -236, 44.2, 0.06, config)
+	buildDecorBench(folder, "FarmBench", -253, 49.5, math.pi / 2, config, 5.8)
+	buildHayBale(folder, "FarmHayA", -253.4, 53.6, 0.16, config)
+	buildHayBale(folder, "FarmHayB", -254.5, 56, -0.1, config)
+	buildHayBale(folder, "FarmHayTop", -253.95, 54.8, 1.48, config, 1.58)
+	buildBarrel(folder, "FarmBarrelA", -256.2, 52.9, config)
+	buildBarrel(folder, "FarmBarrelB", -257.4, 55.1, config)
+	buildCrate(folder, "FarmCrate", -256.5, 58.5, 0.18, config)
+	buildScarecrow(folder, "FarmScarecrow", -224, 52, math.rad(-28), config)
+	buildCampfire(folder, "FarmFire", -248, 75.5, config)
+	buildDecorBench(folder, "FarmFireBench", -252.5, 69.5, math.pi, config)
+	buildLanternPost(folder, "FarmLanternW", -244.5, 72.5, 0, config, true)
+	buildLanternPost(folder, "FarmLanternE", -235, 73.5, math.pi, config, true)
+	buildCrate(folder, "FarmCrateDoor", -243, 76, -0.34, config)
+
+	-- B. Highland vista rest stop -------------------------------------------
+	buildShelter(folder, "VistaShelter", 50, -306, 0.06, config)
+	buildTreeSwing(interactive, "VistaSwing", 26, -296, 0.04, config)
+	buildBirdhouse(folder, "VistaBirdhouse", 18, -308, 0.5, config)
+	buildDecorBench(folder, "VistaBench", 32, -323, math.pi, config)
+	buildLanternPost(folder, "VistaLantern", 44, -300, math.rad(120), config, true)
+	buildPlanter(folder, "VistaPlanter", 54, -316, 0.2, config)
+
+	-- C. Lakeside beach lounge ----------------------------------------------
+	buildParasol(folder, "BeachParasol", 126, 163, 0.2, config)
+	buildLounger(folder, "BeachLoungerA", 119, 160, math.pi / 2, config)
+	buildLounger(folder, "BeachLoungerB", 132, 159, math.rad(102), config)
+	buildBeachBlanket(folder, "BeachBlanket", 121, 172, 0.12, config)
+	buildDecorBench(folder, "BeachBench", 139, 171, -math.pi / 2, config)
+	buildLanternPost(folder, "BeachLantern", 143, 163, math.rad(-30), config, true)
+
+	-- D. Pavilion garden ----------------------------------------------------
+	buildDecorBench(folder, "PavBenchA", 241, 35, math.pi, config)
+	buildDecorBench(folder, "PavBenchB", 244, 44, math.pi, config)
+	buildPlanter(folder, "PavPlanterA", 238, 26, -0.3, config)
+	buildPlanter(folder, "PavPlanterB", 238, 44, 1.2, config)
+	buildLanternPost(folder, "PavLantern", 234, 35, math.rad(90), config, true)
+
+	-- E. Ancient ruins courtyard --------------------------------------------
+	buildDecorBench(folder, "RuinsBenchA", 146, -296, math.pi / 2, config)
+	buildDecorBench(folder, "RuinsBenchB", 100, -296, -math.pi / 2, config)
+	buildDecorBench(folder, "RuinsBenchC", 120, -308, 0, config)
+	buildBrazier(folder, "RuinsBrazier", 146, -290, config)
+	buildLanternPost(folder, "RuinsLantern", 136, -296, math.rad(-60), config, true)
+	buildAncientUrn(folder, "RuinsUrnA", 100, -310, 0.4, config)
+	buildAncientUrn(folder, "RuinsUrnB", 142, -306, 1.1, config)
+
+	-- F. Cathedral overlook -------------------------------------------------
+	buildDecorBench(folder, "CathedralBenchA", 256, -72, math.pi, config)
+	buildDecorBench(folder, "CathedralBenchB", 284, -72, math.pi, config)
+	buildLanternPost(folder, "CathedralLanternA", 266, -72, math.rad(20), config, true)
+	buildLanternPost(folder, "CathedralLanternB", 274, -72, math.rad(160), config, true)
+	buildPlanter(folder, "CathedralPlanter", 270, -68.5, 0, config)
+
+	return folder
+end
+--------------------------------------------------------------------------------
+-- MASTER BUILD METHOD
+--------------------------------------------------------------------------------
+function Structures.build(worldFolder: Instance, config: any)
+	local structFolder = Instance.new("Folder")
+	structFolder.Name = "Structures"
+	structFolder.Parent = worldFolder
+
+	buildWindmill(structFolder, config)
+	buildSpawnShrine(structFolder, config)
+	buildWoodenBridge(structFolder, config)
+	buildLakesideStructures(structFolder, config)
+	buildAncientRuins(structFolder, config)
+	buildFloatingIslands(structFolder, config)
+	buildDistantMountains(structFolder, config)
+	buildWhiteDwarfSun(structFolder, config)
+	buildCathedral(structFolder, config)
+	buildSwingAndBench(structFolder, config)
+	buildDecorProps(structFolder, config)
+end
+
+return Structures

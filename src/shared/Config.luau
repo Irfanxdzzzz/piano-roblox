@@ -108,7 +108,7 @@ Config.PIANO_NOTES = {
 -- Each track: { Id = "rbxassetid://<number>", Title = "...", Artist = "..." }
 Config.MUSIC = {
 	Tracks = {
-		{ Id = "rbxassetid://87536123803949", Title = "Lagu Utama", Artist = "ANOMALY RUSH" },
+		{ Id = "rbxassetid://87536123803949", Title = "Felt", Artist = "Claire" },
 	} :: { { Id: string, Title: string, Artist: string? } },
 	Volume = 0.35,
 }

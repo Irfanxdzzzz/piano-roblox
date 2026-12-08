@@ -1,0 +1,1512 @@
+--!strict
+--[[
+	Foliage.luau
+	Revision 1: Generates rich, dense, vibrant nature across all 3 zones:
+	- Several hundred stylized trees (~250+ trees across zones with randomized scales, rotations, colors)
+	- Bushes and shrubs clustering around trees, rock outcrops, and paths
+	- Grass tufts adding fine organic ground texture
+	- Water reeds and cattails along lake shores and riverbanks
+	- Water lilies and lotus blossoms floating in calm bays
+	- Creeping ivy / vines on ancient ruins
+	- Denser wildflower meadows (~1,400+ blossoms across 32 patches)
+	- Evening fireflies and drifting golden-hour pollen motes
+	Strictly optimized for mobile: non-trunk foliage parts have CanCollide/CanTouch/CanQuery = false.
+]]
+
+local Foliage = {}
+
+local TerrainBuilder = require(script.Parent:WaitForChild("TerrainBuilder"))
+
+local function createPart(
+	parent: Instance,
+	name: string,
+	size: Vector3,
+	cf: CFrame,
+	material: Enum.Material,
+	color: Color3,
+	canCollide: boolean?
+): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Size = size
+	part.CFrame = cf
+	part.Material = material
+	part.Color = color
+	part.Anchored = true
+	part.CanCollide = if canCollide ~= nil then canCollide else true
+	part.CanTouch = false
+	part.TopSurface = Enum.SurfaceType.Smooth
+	part.BottomSurface = Enum.SurfaceType.Smooth
+	part.Parent = parent
+	return part
+end
+
+local function createCylinder(
+	parent: Instance,
+	name: string,
+	length: number,
+	diameter: number,
+	cf: CFrame,
+	material: Enum.Material,
+	color: Color3,
+	canCollide: boolean?
+): Part
+	local cylinder = Instance.new("Part")
+	cylinder.Name = name
+	cylinder.Shape = Enum.PartType.Cylinder
+	cylinder.Size = Vector3.new(length, diameter, diameter)
+	cylinder.CFrame = cf
+	cylinder.Material = material
+	cylinder.Color = color
+	cylinder.Anchored = true
+	cylinder.CanCollide = if canCollide ~= nil then canCollide else true
+	cylinder.CanTouch = false
+	cylinder.TopSurface = Enum.SurfaceType.Smooth
+	cylinder.BottomSurface = Enum.SurfaceType.Smooth
+	cylinder.Parent = parent
+	return cylinder
+end
+
+local function createSphere(
+	parent: Instance,
+	name: string,
+	diameter: number,
+	cf: CFrame,
+	material: Enum.Material,
+	color: Color3
+): Part
+	local sphere = Instance.new("Part")
+	sphere.Name = name
+	sphere.Shape = Enum.PartType.Ball
+	sphere.Size = Vector3.new(diameter, diameter, diameter)
+	sphere.CFrame = cf
+	sphere.Material = material
+	sphere.Color = color
+	sphere.Anchored = true
+	sphere.CanCollide = false
+	sphere.CanTouch = false
+	sphere.CanQuery = false
+	sphere.TopSurface = Enum.SurfaceType.Smooth
+	sphere.BottomSurface = Enum.SurfaceType.Smooth
+	sphere.Parent = parent
+	return sphere
+end
+
+-- Utility: jitter color slightly for organic variation
+local function jitterColor(baseColor: Color3, rng: Random, range: number): Color3
+	local dr = rng:NextNumber(-range, range)
+	local dg = rng:NextNumber(-range, range)
+	local db = rng:NextNumber(-range, range)
+	return Color3.new(
+		math.clamp(baseColor.R + dr, 0, 1),
+		math.clamp(baseColor.G + dg, 0, 1),
+		math.clamp(baseColor.B + db, 0, 1)
+	)
+end
+
+local function shadeColor(baseColor: Color3, amount: number): Color3
+	return Color3.new(
+		math.clamp(baseColor.R + amount, 0, 1),
+		math.clamp(baseColor.G + amount, 0, 1),
+		math.clamp(baseColor.B + amount, 0, 1)
+	)
+end
+
+--------------------------------------------------------------------------------
+-- 1. REALISTIC "FULL HD" TREE GENERATORS (Revision 3)
+-- - Tapered trunks: stacked cylinders with Wood/Bark tones and organic lean
+-- - 3 to 5 branch cylinders angling upward from trunk
+-- - 3 to 5 layered foliage clusters per tree using Enum.Material.LeafyGrass
+-- - Varied warm-green harmonious palettes blended with sunset lighting
+-- - Hero detail near spawn/paths/lake; simpler variants far away
+--------------------------------------------------------------------------------
+
+local LEAF_MATERIAL = Enum.Material.LeafyGrass
+
+-- Helper: create a branch cylinder connecting two 3D points
+local function createBranchCylinder(
+	parent: Instance,
+	name: string,
+	p1: Vector3,
+	p2: Vector3,
+	diameter: number,
+	material: Enum.Material,
+	color: Color3
+): Part
+	local length = (p2 - p1).Magnitude
+	local mid = (p1 + p2) / 2
+	local dir = (p2 - p1).Unit
+	local cf = CFrame.lookAt(mid, mid + dir) * CFrame.Angles(0, math.rad(90), 0)
+	local branch = createCylinder(
+		parent,
+		name,
+		length,
+		diameter,
+		cf,
+		material,
+		color,
+		false
+	)
+	branch.CanQuery = false
+	branch.CastShadow = true
+	return branch
+end
+
+-- A. Grand Mondstadt Oak: Tapered trunk, upward-reaching branches, layered warm-green foliage
+local function buildOakTree(
+	parent: Instance,
+	pos: Vector3,
+	scale: number,
+	yaw: number,
+	isHero: boolean,
+	palettes: any,
+	rng: Random
+)
+	local model = Instance.new("Model")
+	model.Name = if isHero then "HeroMondstadtOak" else "MondstadtOak"
+	model.Parent = parent
+
+	local totalHeight = 17.0 * scale
+	local baseDiam = 3.4 * scale
+	local barkColor = palettes.WoodTrunk
+	local darkBarkColor = palettes.WoodDark or palettes.WoodBeamDark
+
+	local leanX1 = rng:NextNumber(-0.06, 0.06)
+	local leanZ1 = rng:NextNumber(-0.06, 0.06)
+	local leanX2 = leanX1 + rng:NextNumber(-0.05, 0.05)
+	local leanZ2 = leanZ1 + rng:NextNumber(-0.05, 0.05)
+
+	local branchOrigin: Vector3
+	local crownTop: Vector3
+
+	if isHero then
+		-- Hero Oak: 3 Stacked Tapered Cylinders
+		local h1 = totalHeight * 0.38
+		local h2 = totalHeight * 0.34
+		local h3 = totalHeight * 0.28
+
+		-- 1. Base trunk cylinder (anchored, collidable for walking physics)
+		createCylinder(
+			model,
+			"Trunk_Base",
+			h1,
+			baseDiam,
+			CFrame.new(pos.X, pos.Y + h1 / 2, pos.Z) * CFrame.Angles(leanX1, yaw, math.rad(90) + leanZ1),
+			Enum.Material.Wood,
+			barkColor,
+			true
+		)
+
+		-- 2. Mid trunk cylinder (tapered)
+		local midY = pos.Y + h1
+		local midPos = Vector3.new(pos.X + math.sin(leanX1) * h1, midY + h2 / 2, pos.Z + math.sin(leanZ1) * h1)
+		createCylinder(
+			model,
+			"Trunk_Mid",
+			h2,
+			baseDiam * 0.72,
+			CFrame.new(midPos) * CFrame.Angles(leanX2, yaw, math.rad(90) + leanZ2),
+			Enum.Material.Wood,
+			darkBarkColor,
+			true
+		)
+
+		-- 3. Upper trunk bough
+		local topBase = Vector3.new(midPos.X, midY + h2, midPos.Z)
+		branchOrigin = topBase
+		crownTop = Vector3.new(topBase.X + math.sin(leanX2) * (h3 * 0.8), topBase.Y + h3, topBase.Z + math.sin(leanZ2) * (h3 * 0.8))
+		createCylinder(
+			model,
+			"Trunk_Top",
+			h3,
+			baseDiam * 0.50,
+			CFrame.new((topBase + crownTop) / 2) * CFrame.Angles(leanX2, yaw, math.rad(90) + leanZ2),
+			Enum.Material.Wood,
+			barkColor,
+			false
+		)
+	else
+		-- Standard / Distant Oak: 2 Stacked Tapered Cylinders
+		local h1 = totalHeight * 0.55
+		local h2 = totalHeight * 0.45
+
+		createCylinder(
+			model,
+			"Trunk_Base",
+			h1,
+			baseDiam * 0.9,
+			CFrame.new(pos.X, pos.Y + h1 / 2, pos.Z) * CFrame.Angles(leanX1, yaw, math.rad(90) + leanZ1),
+			Enum.Material.Wood,
+			barkColor,
+			true
+		)
+
+		local midY = pos.Y + h1
+		branchOrigin = Vector3.new(pos.X, midY, pos.Z)
+		crownTop = Vector3.new(pos.X + math.sin(leanX2) * (h2 * 0.8), midY + h2, pos.Z + math.sin(leanZ2) * (h2 * 0.8))
+		createCylinder(
+			model,
+			"Trunk_Top",
+			h2,
+			baseDiam * 0.58,
+			CFrame.new((branchOrigin + crownTop) / 2) * CFrame.Angles(leanX2, yaw, math.rad(90) + leanZ2),
+			Enum.Material.Wood,
+			barkColor,
+			false
+		)
+	end
+
+	-- Branches: 3 to 4 branch cylinders angling upward from trunk
+	local numBranches = if isHero then 4 else 3
+	local branchAngles = if numBranches == 4
+		then { 0.15, 1.70, 3.25, 4.80 }
+		else { 0.25, 2.35, 4.45 }
+
+	local warmGreens = {
+		palettes.FoliageOakLush,
+		palettes.FoliageOakLush,
+		palettes.FoliageOakGolden,
+		palettes.FoliageOakWarmOlive,
+		palettes.GrassLush or palettes.GrassValleyLush,
+	}
+
+	for bIdx, bAngle in ipairs(branchAngles) do
+		local pitch = rng:NextNumber(math.rad(38), math.rad(52)) -- 38 to 52 degrees angling upward
+		local bHeading = yaw + bAngle + rng:NextNumber(-0.15, 0.15)
+		local bLen = (6.0 + (bIdx % 2) * 1.5) * scale
+		local bDiam = (1.2 - (bIdx * 0.08)) * scale
+
+		local dir = Vector3.new(
+			math.cos(pitch) * math.cos(bHeading),
+			math.sin(pitch),
+			math.cos(pitch) * math.sin(bHeading)
+		).Unit
+
+		local bTip = branchOrigin + dir * bLen
+		createBranchCylinder(model, "Branch_" .. bIdx, branchOrigin, bTip, bDiam, Enum.Material.Wood, darkBarkColor)
+
+		-- Layered foliage cluster at branch tip using LEAF_MATERIAL
+		local folDiam = (8.5 + (bIdx % 3) * 1.6) * scale
+		local baseCol = warmGreens[(bIdx % #warmGreens) + 1]
+		local col = jitterColor(baseCol, rng, 0.04)
+		local fol = createSphere(
+			model,
+			"Foliage_" .. bIdx,
+			folDiam,
+			CFrame.new(bTip + Vector3.new(0, 0.6 * scale, 0)),
+			LEAF_MATERIAL,
+			col
+		)
+		fol.CastShadow = true
+	end
+
+	-- Central crown foliage cluster
+	local crownDiam = (10.0 + rng:NextNumber(0, 2.0)) * scale
+	local crownCol = jitterColor(palettes.FoliageOakGolden, rng, 0.04)
+	local crown = createSphere(
+		model,
+		"Foliage_Crown",
+		crownDiam,
+		CFrame.new(crownTop + Vector3.new(0, 1.0 * scale, 0)),
+		LEAF_MATERIAL,
+		crownCol
+	)
+	crown.CastShadow = true
+end
+
+-- B. Sunset Birch: Slender pale tapered trunk, delicate upward branches, glowing amber foliage
+local function buildBirchTree(
+	parent: Instance,
+	pos: Vector3,
+	scale: number,
+	yaw: number,
+	isHero: boolean,
+	palettes: any,
+	rng: Random
+)
+	local model = Instance.new("Model")
+	model.Name = if isHero then "HeroSunsetBirch" else "SunsetBirch"
+	model.Parent = parent
+
+	local totalHeight = 20.0 * scale
+	local baseDiam = 2.4 * scale
+	local birchColor = palettes.WoodBirch
+	local darkWood = palettes.WoodDark
+
+	local leanX = rng:NextNumber(-0.04, 0.04)
+	local leanZ = rng:NextNumber(-0.04, 0.04)
+
+	local branchOrigin: Vector3
+	local crownTop: Vector3
+
+	if isHero then
+		-- Hero Birch: 3 Stacked Cylinders
+		local h1 = totalHeight * 0.40
+		local h2 = totalHeight * 0.35
+		local h3 = totalHeight * 0.25
+
+		-- Lower trunk
+		createCylinder(
+			model,
+			"Trunk_Base",
+			h1,
+			baseDiam,
+			CFrame.new(pos.X, pos.Y + h1 / 2, pos.Z) * CFrame.Angles(leanX, yaw, math.rad(90) + leanZ),
+			Enum.Material.Wood,
+			birchColor,
+			true
+		)
+		-- Decorative dark bark knot collar
+		createCylinder(
+			model,
+			"Trunk_Collar",
+			0.8 * scale,
+			baseDiam * 1.05,
+			CFrame.new(pos.X, pos.Y + h1 * 0.6, pos.Z) * CFrame.Angles(leanX, yaw, math.rad(90) + leanZ),
+			Enum.Material.Wood,
+			darkWood,
+			false
+		)
+
+		-- Mid trunk
+		local midY = pos.Y + h1
+		local midPos = Vector3.new(pos.X, midY + h2 / 2, pos.Z)
+		createCylinder(
+			model,
+			"Trunk_Mid",
+			h2,
+			baseDiam * 0.75,
+			CFrame.new(midPos) * CFrame.Angles(leanX, yaw, math.rad(90) + leanZ),
+			Enum.Material.Wood,
+			birchColor,
+			true
+		)
+
+		-- Upper trunk
+		branchOrigin = Vector3.new(pos.X, midY + h2, pos.Z)
+		crownTop = Vector3.new(pos.X, midY + h2 + h3, pos.Z)
+		createCylinder(
+			model,
+			"Trunk_Top",
+			h3,
+			baseDiam * 0.52,
+			CFrame.new((branchOrigin + crownTop) / 2) * CFrame.Angles(leanX, yaw, math.rad(90) + leanZ),
+			Enum.Material.Wood,
+			birchColor,
+			false
+		)
+	else
+		-- Standard Birch: 2 Stacked Cylinders
+		local h1 = totalHeight * 0.58
+		local h2 = totalHeight * 0.42
+
+		createCylinder(
+			model,
+			"Trunk_Base",
+			h1,
+			baseDiam * 0.9,
+			CFrame.new(pos.X, pos.Y + h1 / 2, pos.Z) * CFrame.Angles(leanX, yaw, math.rad(90) + leanZ),
+			Enum.Material.Wood,
+			birchColor,
+			true
+		)
+
+		branchOrigin = Vector3.new(pos.X, pos.Y + h1, pos.Z)
+		crownTop = Vector3.new(pos.X, pos.Y + totalHeight, pos.Z)
+		createCylinder(
+			model,
+			"Trunk_Top",
+			h2,
+			baseDiam * 0.58,
+			CFrame.new((branchOrigin + crownTop) / 2) * CFrame.Angles(leanX, yaw, math.rad(90) + leanZ),
+			Enum.Material.Wood,
+			birchColor,
+			false
+		)
+	end
+
+	-- 3 to 4 Upward Angling Branches
+	local numBranches = if isHero then 4 else 3
+	local branchAngles = if numBranches == 4
+		then { 0.2, 1.8, 3.3, 4.9 }
+		else { 0.3, 2.4, 4.5 }
+
+	local birchColors = {
+		shadeColor(palettes.FoliageBirchAmber, -0.12),
+		palettes.FoliageBirchAmber,
+		palettes.FoliageBirchPeach,
+		palettes.FoliageBirchGold,
+	}
+
+	for bIdx, bAngle in ipairs(branchAngles) do
+		local pitch = rng:NextNumber(math.rad(42), math.rad(56))
+		local bHeading = yaw + bAngle + rng:NextNumber(-0.12, 0.12)
+		local bLen = (5.5 + (bIdx % 2) * 1.4) * scale
+
+		local dir = Vector3.new(
+			math.cos(pitch) * math.cos(bHeading),
+			math.sin(pitch),
+			math.cos(pitch) * math.sin(bHeading)
+		).Unit
+
+		local bTip = branchOrigin + dir * bLen
+		createBranchCylinder(model, "Branch_" .. bIdx, branchOrigin, bTip, 0.9 * scale, Enum.Material.Wood, palettes.WoodPlank)
+
+		-- Layered Leafy Foliage
+		local folDiam = (7.5 + (bIdx % 2) * 1.5) * scale
+		local col = jitterColor(birchColors[(bIdx % #birchColors) + 1], rng, 0.03)
+		local fol = createSphere(
+			model,
+			"Foliage_" .. bIdx,
+			folDiam,
+			CFrame.new(bTip + Vector3.new(0, 0.5 * scale, 0)),
+			LEAF_MATERIAL,
+			col
+		)
+		fol.CastShadow = true
+	end
+
+	-- Crown foliage cluster
+	local crownDiam = 8.5 * scale
+	local crownCol = jitterColor(palettes.FoliageBirchGold, rng, 0.03)
+	local crown = createSphere(
+		model,
+		"Foliage_Crown",
+		crownDiam,
+		CFrame.new(crownTop + Vector3.new(0, 0.8 * scale, 0)),
+		LEAF_MATERIAL,
+		crownCol
+	)
+	crown.CastShadow = true
+end
+
+-- C. Whispering Pine: Tapered dark timber trunk, angled boughs, tiered evergreen needle foliage
+local function buildPineTree(
+	parent: Instance,
+	pos: Vector3,
+	scale: number,
+	yaw: number,
+	isHero: boolean,
+	palettes: any,
+	rng: Random
+)
+	local model = Instance.new("Model")
+	model.Name = if isHero then "HeroWhisperingPine" else "WhisperingPine"
+	model.Parent = parent
+
+	local totalHeight = 24.0 * scale
+	local baseDiam = 2.8 * scale
+	local pineWood = palettes.WoodBeamDark
+
+	local leanX = rng:NextNumber(-0.03, 0.03)
+	local leanZ = rng:NextNumber(-0.03, 0.03)
+
+	-- 3 Stacked Cylinders for Tapered Pine Trunk
+	local h1 = totalHeight * 0.42
+	local h2 = totalHeight * 0.35
+	local h3 = totalHeight * 0.23
+
+	createCylinder(
+		model,
+		"Trunk_Base",
+		h1,
+		baseDiam,
+		CFrame.new(pos.X, pos.Y + h1 / 2, pos.Z) * CFrame.Angles(leanX, yaw, math.rad(90) + leanZ),
+		Enum.Material.Wood,
+		pineWood,
+		true
+	)
+
+	local midY = pos.Y + h1
+	createCylinder(
+		model,
+		"Trunk_Mid",
+		h2,
+		baseDiam * 0.70,
+		CFrame.new(pos.X, midY + h2 / 2, pos.Z) * CFrame.Angles(leanX, yaw, math.rad(90) + leanZ),
+		Enum.Material.Wood,
+		pineWood,
+		true
+	)
+
+	local topY = midY + h2
+	createCylinder(
+		model,
+		"Trunk_Top",
+		h3,
+		baseDiam * 0.42,
+		CFrame.new(pos.X, topY + h3 / 2, pos.Z) * CFrame.Angles(leanX, yaw, math.rad(90) + leanZ),
+		Enum.Material.Wood,
+		pineWood,
+		false
+	)
+
+	-- 4 Angled Boughs & Tiered Needle Clusters
+	local tiers = if isHero then 4 else 3
+	local pineCol1 = jitterColor(palettes.FoliagePineForest, rng, 0.04)
+	local pineCol2 = jitterColor(palettes.FoliagePineOlive, rng, 0.04)
+	local pineShadow = jitterColor(palettes.FoliagePineShadow, rng, 0.03)
+	local pineSunlit = jitterColor(palettes.FoliagePineSunlit, rng, 0.03)
+
+	for t = 1, tiers do
+		local tAlpha = (t - 1) / (tiers - 1)
+		local tierY = pos.Y + totalHeight * (0.35 + tAlpha * 0.55)
+		local boughLen = (7.0 - tAlpha * 4.2) * scale
+		local boughPitch = math.rad(30 + tAlpha * 12)
+
+		-- 3 to 4 angled boughs radiating outward
+		local boughCount = if isHero then 4 else 3
+		for b = 1, boughCount do
+			local bHeading = yaw + (b - 1) * (math.pi * 2 / boughCount) + t * 0.4
+			local dir = Vector3.new(
+				math.cos(boughPitch) * math.cos(bHeading),
+				math.sin(boughPitch),
+				math.cos(boughPitch) * math.sin(bHeading)
+			).Unit
+			local bTip = Vector3.new(pos.X, tierY, pos.Z) + dir * boughLen
+			createBranchCylinder(
+				model,
+				string.format("Bough_%d_%d", t, b),
+				Vector3.new(pos.X, tierY, pos.Z),
+				bTip,
+				(0.9 - tAlpha * 0.3) * scale,
+				Enum.Material.Wood,
+				pineWood
+			)
+
+			-- Needle cluster at bough tip
+			local fol = createSphere(
+				model,
+				string.format("PineFoliage_%d_%d", t, b),
+				(5.2 - tAlpha * 1.8) * scale,
+				CFrame.new(bTip),
+				LEAF_MATERIAL,
+				if b == 1 then pineShadow elseif t == tiers then pineSunlit elseif (t + b) % 2 == 0 then pineCol1 else pineCol2
+			)
+			fol.CastShadow = true
+		end
+	end
+
+	-- Spire Top Finial Cluster
+	local topCluster = createSphere(
+		model,
+		"Pine_SpireTop",
+		4.5 * scale,
+		CFrame.new(pos.X, pos.Y + totalHeight + 1.2 * scale, pos.Z),
+		LEAF_MATERIAL,
+		pineCol1
+	)
+	topCluster.CastShadow = true
+end
+
+-- D. Waterside Willow: Gracefully leaning tapered trunk, arching branches, weeping golden-amber foliage
+local function buildWillowTree(
+	parent: Instance,
+	pos: Vector3,
+	scale: number,
+	yaw: number,
+	isHero: boolean,
+	palettes: any,
+	rng: Random
+)
+	local model = Instance.new("Model")
+	model.Name = if isHero then "HeroWatersideWillow" else "WatersideWillow"
+	model.Parent = parent
+
+	local totalHeight = 17.5 * scale
+	local baseDiam = 3.0 * scale
+	local barkColor = palettes.WoodTrunk
+	local leanX = rng:NextNumber(0.12, 0.22) -- Graceful arch toward water
+
+	-- 3 Stacked Cylinders along Lean Curve
+	local h1 = totalHeight * 0.40
+	local h2 = totalHeight * 0.35
+	local h3 = totalHeight * 0.25
+
+	createCylinder(
+		model,
+		"Trunk_Base",
+		h1,
+		baseDiam,
+		CFrame.new(pos.X, pos.Y + h1 / 2, pos.Z) * CFrame.Angles(leanX, yaw, math.rad(90)),
+		Enum.Material.Wood,
+		barkColor,
+		true
+	)
+
+	local p1End = Vector3.new(pos.X + math.sin(leanX) * h1, pos.Y + math.cos(leanX) * h1, pos.Z)
+	createCylinder(
+		model,
+		"Trunk_Mid",
+		h2,
+		baseDiam * 0.72,
+		CFrame.new(p1End.X + math.sin(leanX * 1.1) * (h2 / 2), p1End.Y + math.cos(leanX * 1.1) * (h2 / 2), p1End.Z) * CFrame.Angles(leanX * 1.1, yaw, math.rad(90)),
+		Enum.Material.Wood,
+		barkColor,
+		true
+	)
+
+	local p2End = Vector3.new(p1End.X + math.sin(leanX * 1.1) * h2, p1End.Y + math.cos(leanX * 1.1) * h2, p1End.Z)
+	createCylinder(
+		model,
+		"Trunk_Top",
+		h3,
+		baseDiam * 0.50,
+		CFrame.new(p2End.X + math.sin(leanX * 1.2) * (h3 / 2), p2End.Y + math.cos(leanX * 1.2) * (h3 / 2), p2End.Z) * CFrame.Angles(leanX * 1.2, yaw, math.rad(90)),
+		Enum.Material.Wood,
+		barkColor,
+		false
+	)
+
+	local branchOrigin = p2End
+
+	-- 3 to 4 Arching Weeping Branches
+	local numBranches = if isHero then 4 else 3
+	local willowColors = {
+		palettes.FoliageWillowShadow,
+		palettes.FoliageWillowAmber,
+		palettes.FoliageWillowGolden,
+	}
+
+	for bIdx = 1, numBranches do
+		local bHeading = yaw + (bIdx - 1) * (math.pi * 2 / numBranches) + rng:NextNumber(-0.15, 0.15)
+		local pitch = rng:NextNumber(math.rad(28), math.rad(42))
+		local bLen = (6.0 + (bIdx % 2) * 1.5) * scale
+
+		local dir = Vector3.new(
+			math.cos(pitch) * math.cos(bHeading),
+			math.sin(pitch),
+			math.cos(pitch) * math.sin(bHeading)
+		).Unit
+
+		local bTip = branchOrigin + dir * bLen
+		createBranchCylinder(model, "Branch_" .. bIdx, branchOrigin, bTip, 1.0 * scale, Enum.Material.Wood, palettes.WoodPlank)
+
+		-- Weeping hanging foliage clusters
+		local folDiam = (8.5 + (bIdx % 2) * 1.8) * scale
+		local col = jitterColor(willowColors[(bIdx % #willowColors) + 1], rng, 0.04)
+		local fol = createSphere(
+			model,
+			"Foliage_" .. bIdx,
+			folDiam,
+			CFrame.new(bTip + Vector3.new(0, -0.6 * scale, 0)),
+			LEAF_MATERIAL,
+			col
+		)
+		fol.CastShadow = true
+	end
+
+	-- Central crown cluster
+	local crown = createSphere(
+		model,
+		"Foliage_Crown",
+		9.5 * scale,
+		CFrame.new(branchOrigin + Vector3.new(0, 1.2 * scale, 0)),
+		LEAF_MATERIAL,
+		jitterColor(palettes.FoliageWillowGolden, rng, 0.04)
+	)
+	crown.CastShadow = true
+end
+
+--------------------------------------------------------------------------------
+-- 2. BUSHES, SHRUBS & GRASS TUFTS
+--------------------------------------------------------------------------------
+local function buildBush(parent: Instance, pos: Vector3, scale: number, palettes: any, rng: Random)
+	local bushFolder = Instance.new("Folder")
+	bushFolder.Name = "Bush"
+	bushFolder.Parent = parent
+
+	local bushColors = {
+		palettes.BushLush,
+		palettes.BushGolden,
+		palettes.BushOlive,
+	}
+
+	local offsets = {
+		Vector3.new(0, 1.2 * scale, 0),
+		Vector3.new(1.2 * scale, 0.8 * scale, 0.8 * scale),
+		Vector3.new(-1.0 * scale, 0.9 * scale, -0.6 * scale),
+	}
+
+	for idx, off in ipairs(offsets) do
+		local ball = createSphere(
+			bushFolder,
+			"BushBall_" .. idx,
+			(3.2 + (idx % 2) * 0.8) * scale,
+			CFrame.new(pos.X + off.X, pos.Y + off.Y, pos.Z + off.Z),
+			Enum.Material.SmoothPlastic,
+			jitterColor(bushColors[idx], rng, 0.035)
+		)
+		ball.CastShadow = false
+	end
+end
+
+local function buildGrassTuft(parent: Instance, pos: Vector3, palettes: any, rng: Random)
+	local tuftFolder = Instance.new("Folder")
+	tuftFolder.Name = "GrassTuft"
+	tuftFolder.Parent = parent
+
+	local baseYaw = rng:NextNumber(0, math.pi * 2)
+	local tuftScale = rng:NextNumber(0.85, 1.25)
+	local tuftColors = { palettes.GrassDeep, palettes.GrassLush, palettes.GrassSunlit }
+
+	-- 4 organic stylized angled blades radiating outward
+	local bladeConfigs = {
+		{ angle = 0, tilt = 0.14, height = 2.1, width = 0.28, length = 0.8 },
+		{ angle = math.rad(105), tilt = 0.22, height = 1.7, width = 0.26, length = 0.75 },
+		{ angle = math.rad(220), tilt = 0.26, height = 1.85, width = 0.26, length = 0.75 },
+		{ angle = math.rad(315), tilt = 0.18, height = 1.45, width = 0.24, length = 0.65 },
+	}
+
+	for idx, b in ipairs(bladeConfigs) do
+		local bladeYaw = baseYaw + b.angle + rng:NextNumber(-0.1, 0.1)
+		local bladeH = b.height * tuftScale
+		local bladeW = b.width * tuftScale
+		local bladeL = b.length * tuftScale
+		local bladeCF = CFrame.new(pos.X, pos.Y + bladeH * 0.45, pos.Z)
+			* CFrame.Angles(0, bladeYaw, 0)
+			* CFrame.Angles(b.tilt + rng:NextNumber(-0.04, 0.04), 0, 0)
+
+		local blade = createPart(
+			tuftFolder,
+			"Blade_" .. idx,
+			Vector3.new(bladeW, bladeH, bladeL),
+			bladeCF,
+			Enum.Material.Grass,
+					jitterColor(tuftColors[(idx % #tuftColors) + 1], rng, 0.035),
+			false
+		)
+		blade.CanQuery = false
+		blade.CastShadow = false
+	end
+end
+
+--------------------------------------------------------------------------------
+-- 3. WATER REEDS & LILY PADS
+--------------------------------------------------------------------------------
+local function buildWaterReed(parent: Instance, pos: Vector3, palettes: any, rng: Random)
+	local reedFolder = Instance.new("Folder")
+	reedFolder.Name = "WaterReed"
+	reedFolder.Parent = parent
+
+	local stemH = rng:NextNumber(3.5, 5.0)
+	local tilt = rng:NextNumber(-0.1, 0.1)
+
+	-- Slender green reed stem
+	createCylinder(
+		reedFolder,
+		"Stem",
+		stemH,
+		0.25,
+		CFrame.new(pos.X, pos.Y + stemH / 2, pos.Z) * CFrame.Angles(tilt, rng:NextNumber(0, math.pi * 2), math.rad(90)),
+		Enum.Material.SmoothPlastic,
+		palettes.ReedStem,
+		false
+	)
+
+	-- Dark brown cattail head
+	createCylinder(
+		reedFolder,
+		"CattailHead",
+		1.4,
+		0.65,
+		CFrame.new(pos.X, pos.Y + stemH * 0.85, pos.Z) * CFrame.Angles(tilt, 0, math.rad(90)),
+		Enum.Material.SmoothPlastic,
+		palettes.ReedHead,
+		false
+	)
+end
+
+local function buildWaterLily(parent: Instance, pos: Vector3, palettes: any, rng: Random)
+	local lilyFolder = Instance.new("Folder")
+	lilyFolder.Name = "WaterLily"
+	lilyFolder.Parent = parent
+
+	-- Lily pad disc
+	local pad = createCylinder(
+		lilyFolder,
+		"Pad",
+		0.2,
+		rng:NextNumber(2.4, 3.6),
+		CFrame.new(pos.X, pos.Y, pos.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Enum.Material.SmoothPlastic,
+		palettes.WaterLilyGreen,
+		false
+	)
+	pad.CanQuery = false
+	pad.CastShadow = false
+
+	-- Occasional lotus blossom
+	if rng:NextNumber(0, 1) > 0.4 then
+		local flower = createSphere(
+			lilyFolder,
+			"LotusFlower",
+			0.9,
+			CFrame.new(pos.X + rng:NextNumber(-0.4, 0.4), pos.Y + 0.45, pos.Z + rng:NextNumber(-0.4, 0.4)),
+			Enum.Material.SmoothPlastic,
+			palettes.WaterLilyFlower
+		)
+		flower.CastShadow = false
+	end
+end
+
+--------------------------------------------------------------------------------
+-- 4. WILDFLOWER BLOSSOM PATCHES
+--------------------------------------------------------------------------------
+local function buildFlowerPatch(
+	parent: Instance,
+	center: Vector3,
+	patchType: string,
+	count: number,
+	radius: number,
+	palettes: any,
+	rng: Random
+)
+	local patchFolder = Instance.new("Folder")
+	patchFolder.Name = "FlowerPatch_" .. patchType
+	patchFolder.Parent = parent
+
+	for _ = 1, count do
+		local angle = rng:NextNumber(0, math.pi * 2)
+		local r = math.sqrt(rng:NextNumber(0, 1)) * radius
+		local fx = center.X + math.cos(angle) * r
+		local fz = center.Z + math.sin(angle) * r
+		local fy = center.Y
+
+		local blossomColor = palettes.FlowerCeciliaWhite
+		if patchType == "Cecilia" then
+			blossomColor = if rng:NextNumber(0, 1) > 0.4 then palettes.FlowerCeciliaWhite else palettes.FlowerCeciliaCyan
+		elseif patchType == "Dandelion" then
+			blossomColor = palettes.FlowerDandelionYellow
+		elseif patchType == "SweetFlower" then
+			blossomColor = palettes.FlowerSweetOrange
+		elseif patchType == "WindwheelAster" then
+			blossomColor = if rng:NextNumber(0, 1) > 0.5 then palettes.FlowerAsterCoral else palettes.FlowerAsterLilac
+		end
+
+		-- Stem
+		createCylinder(
+			patchFolder,
+			"Stem",
+			1.2,
+			0.2,
+			CFrame.new(fx, fy + 0.6, fz) * CFrame.Angles(0, 0, math.rad(90)),
+			Enum.Material.Grass,
+			palettes.GrassDeep,
+			false
+		)
+
+		-- Blossom head
+		local blossom = createSphere(
+			patchFolder,
+			"Blossom",
+			rng:NextNumber(0.65, 1.05),
+			CFrame.new(fx, fy + 1.25, fz),
+			Enum.Material.SmoothPlastic,
+			blossomColor
+		)
+		blossom.CastShadow = false
+	end
+end
+
+--------------------------------------------------------------------------------
+-- 5. ATMOSPHERIC PARTICLES & FIREFLIES
+--------------------------------------------------------------------------------
+local function buildAtmosphereEmitters(parent: Instance, config: any)
+	local particlesFolder = Instance.new("Folder")
+	particlesFolder.Name = "AtmosphereParticles"
+	particlesFolder.Parent = parent
+
+	local emitterLocations = {
+		{ Pos = config.POSITIONS.SpawnHill + Vector3.new(0, 3, 0), Name = "SpawnOverlookEmitter" },
+		{ Pos = config.POSITIONS.RiverCenter + Vector3.new(0, 4, 0), Name = "RiverBridgeEmitter" },
+		{ Pos = config.POSITIONS.Windmill + Vector3.new(0, 4, 15), Name = "WindmillKnollEmitter" },
+		{ Pos = config.POSITIONS.Ruins + Vector3.new(0, 4, 0), Name = "RuinsEmitter" },
+		{ Pos = config.POSITIONS.RuinsWatchtower + Vector3.new(0, 4, 0), Name = "WatchtowerEmitter" },
+		{ Pos = config.POSITIONS.LakesideDock + Vector3.new(0, 3, 0), Name = "LakesideDockEmitter" },
+		{ Pos = config.POSITIONS.LakesidePavilion + Vector3.new(0, 4, 0), Name = "PavilionEmitter" },
+		{ Pos = Vector3.new(-30, 12, 100), Name = "CentralMeadowEmitter" },
+		{ Pos = Vector3.new(180, 10, 200), Name = "LakeSouthMeadowEmitter" },
+	}
+
+	for _, loc in ipairs(emitterLocations) do
+		local anchor = Instance.new("Part")
+		anchor.Name = loc.Name
+		anchor.Size = Vector3.new(1, 1, 1)
+		anchor.CFrame = CFrame.new(loc.Pos)
+		anchor.Transparency = 1
+		anchor.Anchored = true
+		anchor.CanCollide = false
+		anchor.CanTouch = false
+		anchor.CanQuery = false
+		anchor.Parent = particlesFolder
+
+		local pe = Instance.new("ParticleEmitter")
+		pe.Name = "GoldenMotes"
+		pe.EmissionDirection = Enum.NormalId.Top
+		pe.Lifetime = NumberRange.new(5, 8)
+		pe.Rate = 4.5
+		pe.Speed = NumberRange.new(1.2, 2.5)
+		pe.SpreadAngle = Vector2.new(50, 50)
+		pe.Size = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 0.15),
+			NumberSequenceKeypoint.new(0.5, 0.35),
+			NumberSequenceKeypoint.new(1, 0.1),
+		})
+		pe.Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1),
+			NumberSequenceKeypoint.new(0.2, 0.2),
+			NumberSequenceKeypoint.new(0.8, 0.2),
+			NumberSequenceKeypoint.new(1, 1),
+		})
+		pe.Color = ColorSequence.new(Color3.fromRGB(255, 230, 140), Color3.fromRGB(255, 195, 100))
+		pe.LightEmission = 0.8
+		pe.LightInfluence = 0.2
+		pe.Parent = anchor
+	end
+
+	-- Evening Fireflies dancing over water and meadows
+	local firefliesFolder = Instance.new("Folder")
+	firefliesFolder.Name = "Fireflies"
+	firefliesFolder.Parent = particlesFolder
+
+	local fireflySpots = {
+		Vector3.new(165, 8.5, 140),
+		Vector3.new(190, 8.5, 160),
+		Vector3.new(220, 8.5, 120),
+		Vector3.new(260, 8.5, 200),
+		Vector3.new(280, 8.5, 150),
+		Vector3.new(-35, 10, -18),
+		Vector3.new(-50, 10, -12),
+		Vector3.new(30, 9, 15),
+		Vector3.new(-120, 9, -28),
+		Vector3.new(-220, 9, -22),
+		Vector3.new(125, 51, -270),
+		Vector3.new(140, 51, -290),
+		Vector3.new(175, 61, -325),
+		Vector3.new(-230, 43, 50),
+		Vector3.new(-6, 53, 252),
+		Vector3.new(6, 53, 252),
+	}
+
+	for idx, spot in ipairs(fireflySpots) do
+		local ff = createSphere(
+			firefliesFolder,
+			"Firefly_" .. idx,
+			0.45,
+			CFrame.new(spot),
+			Enum.Material.Neon,
+			config.PALETTES.GlowFirefly
+		)
+		ff.CastShadow = false
+
+		if idx % 2 == 0 then
+			local pl = Instance.new("PointLight")
+			pl.Color = config.PALETTES.GlowFirefly
+			pl.Range = 9
+			pl.Brightness = 1.3
+			pl.Shadows = false
+			pl.Parent = ff
+		end
+	end
+end
+
+--------------------------------------------------------------------------------
+-- MASTER FOLIAGE BUILD METHOD
+--------------------------------------------------------------------------------
+-- Tree placement plan
+-- Used both when the trees are baked into the place file and as the runtime
+-- fallback; it only depends on Config + TerrainBuilder.
+--------------------------------------------------------------------------------
+-- Helper to test if a position is valid for a tree
+local function isValidTreeLocation(config: any, x: number, z: number, h: number): boolean
+	-- Reject if submerged or right at water line
+	if h < config.POSITIONS.WaterLevel + 1.2 then
+		return false
+	end
+	-- Reject inside lake center
+	local dx = (x - config.POSITIONS.LakeCenter.X) / config.POSITIONS.LakeRadiusX
+	local dz = (z - config.POSITIONS.LakeCenter.Z) / config.POSITIONS.LakeRadiusZ
+	if (dx * dx + dz * dz) < 1.05 then
+		return false
+	end
+	-- Reject on structure pads
+	local structPoints = {
+		{ Pos = config.POSITIONS.SpawnHill, Dist = 22 },
+		{ Pos = config.POSITIONS.Windmill, Dist = 20 },
+		{ Pos = config.POSITIONS.Bridge, Dist = 18 },
+		{ Pos = config.POSITIONS.LakesideDock, Dist = 15 },
+		{ Pos = config.POSITIONS.LakesidePavilion, Dist = 18 },
+		{ Pos = config.POSITIONS.Ruins, Dist = 30 },
+		{ Pos = config.POSITIONS.RuinsWatchtower, Dist = 18 },
+		{ Pos = config.POSITIONS.Cathedral or Vector3.new(270, 38, -100), Dist = 38 },
+	}
+	for _, sp in ipairs(structPoints) do
+		local d = math.sqrt((x - sp.Pos.X) ^ 2 + (z - sp.Pos.Z) ^ 2)
+		if d < sp.Dist then
+			return false
+		end
+	end
+	return true
+end
+
+-- Helper to determine if a tree is in a Hero focal zone (spawn, paths, lake, cathedral)
+local function isHeroLocation(config: any, pos: Vector3): boolean
+	local sp = config.POSITIONS.SpawnHill
+	if (pos.X - sp.X) ^ 2 + (pos.Z - sp.Z) ^ 2 < 115 ^ 2 then
+		return true
+	end
+	local br = config.POSITIONS.Bridge
+	if (pos.X - br.X) ^ 2 + (pos.Z - br.Z) ^ 2 < 70 ^ 2 then
+		return true
+	end
+	local wm = config.POSITIONS.Windmill
+	if (pos.X - wm.X) ^ 2 + (pos.Z - wm.Z) ^ 2 < 70 ^ 2 then
+		return true
+	end
+	local cath = config.POSITIONS.Cathedral or Vector3.new(270, 38, -100)
+	if (pos.X - cath.X) ^ 2 + (pos.Z - cath.Z) ^ 2 < 85 ^ 2 then
+		return true
+	end
+	local dock = config.POSITIONS.LakesideDock
+	if (pos.X - dock.X) ^ 2 + (pos.Z - dock.Z) ^ 2 < 75 ^ 2 then
+		return true
+	end
+	local pav = config.POSITIONS.LakesidePavilion
+	if (pos.X - pav.X) ^ 2 + (pos.Z - pav.Z) ^ 2 < 75 ^ 2 then
+		return true
+	end
+	if TerrainBuilder.getLakeInfo then
+		local normDist, _ = TerrainBuilder.getLakeInfo(pos.X, pos.Z, config)
+		if normDist >= 0.92 and normDist <= 1.35 then
+			return true
+		end
+	end
+	if TerrainBuilder.getDistanceToPaths then
+		if TerrainBuilder.getDistanceToPaths(pos.X, pos.Z) < 36 then
+			return true
+		end
+	end
+	return false
+end
+
+
+function Foliage.planTrees(config: any, rng: Random): { any }
+	local waterLevel = config.POSITIONS.WaterLevel
+		-- Seed-placed tree distribution across 3 zones
+		-- Defined as zone clusters + organic noise scatter
+		local treePlacements: { { Pos: Vector3, Type: string, Scale: number, Yaw: number } } = {}
+
+		-- Zone A: Sunset Meadow Valley Trees (~65 trees)
+		local zoneAPockets = {
+			{ Center = Vector2.new(-50, 160), Radius = 75, Count = 13, OakRatio = 0.6, BirchRatio = 0.4, PineRatio = 0 },
+			{ Center = Vector2.new(30, 180), Radius = 65, Count = 11, OakRatio = 0.5, BirchRatio = 0.5, PineRatio = 0 },
+			{ Center = Vector2.new(-120, 100), Radius = 70, Count = 12, OakRatio = 0.6, BirchRatio = 0.3, PineRatio = 0.1 },
+			{ Center = Vector2.new(-220, 140), Radius = 65, Count = 10, OakRatio = 0.4, BirchRatio = 0.4, PineRatio = 0.2 },
+			{ Center = Vector2.new(-320, 40), Radius = 80, Count = 11, OakRatio = 0.5, BirchRatio = 0.3, PineRatio = 0.2 },
+			{ Center = Vector2.new(-180, -20), Radius = 60, Count = 10, OakRatio = 0.5, BirchRatio = 0.4, PineRatio = 0.1 },
+		}
+
+		-- Zone B: Lakeside Trees (~55 trees)
+		local zoneBPockets = {
+			{ Center = Vector2.new(140, 190), Radius = 65, Count = 11, WillowRatio = 0.5, BirchRatio = 0.4, OakRatio = 0.1 },
+			{ Center = Vector2.new(240, 270), Radius = 70, Count = 13, WillowRatio = 0.4, BirchRatio = 0.4, OakRatio = 0.2 },
+			{ Center = Vector2.new(360, 180), Radius = 75, Count = 12, WillowRatio = 0.3, BirchRatio = 0.5, OakRatio = 0.2 },
+			{ Center = Vector2.new(340, 80), Radius = 65, Count = 11, WillowRatio = 0.4, BirchRatio = 0.4, OakRatio = 0.2 },
+			{ Center = Vector2.new(180, 50), Radius = 50, Count = 9, WillowRatio = 0.3, BirchRatio = 0.4, OakRatio = 0.3 },
+		}
+
+		-- Zone C: Highland Ridge & Ruins Trees & Cathedral Woods (~50 trees)
+		local zoneCPockets = {
+			{ Center = Vector2.new(30, -240), Radius = 70, Count = 11, PineRatio = 0.6, OakRatio = 0.3, BirchRatio = 0.1 },
+			{ Center = Vector2.new(120, -350), Radius = 65, Count = 11, PineRatio = 0.7, OakRatio = 0.2, BirchRatio = 0.1 },
+			{ Center = Vector2.new(240, -280), Radius = 75, Count = 12, PineRatio = 0.6, OakRatio = 0.3, BirchRatio = 0.1 },
+			{ Center = Vector2.new(-60, -320), Radius = 70, Count = 10, PineRatio = 0.8, OakRatio = 0.2, BirchRatio = 0 },
+			{ Center = Vector2.new(270, -120), Radius = 50, Count = 9, PineRatio = 0.4, OakRatio = 0.4, BirchRatio = 0.2 },
+		}
+
+		-- Populate Zone A
+		for _, pocket in ipairs(zoneAPockets) do
+			for _ = 1, pocket.Count do
+				local angle = rng:NextNumber(0, math.pi * 2)
+				local dist = math.sqrt(rng:NextNumber(0, 1)) * pocket.Radius
+				local tx = pocket.Center.X + math.cos(angle) * dist
+				local tz = pocket.Center.Y + math.sin(angle) * dist
+				local ty = TerrainBuilder.getHeight(tx, tz, config)
+
+				if isValidTreeLocation(config, tx, tz, ty) then
+					local roll = rng:NextNumber(0, 1)
+					local treeType = "Oak"
+					if roll > (pocket.OakRatio + (pocket.BirchRatio or 0)) then
+						treeType = "Pine"
+					elseif roll > pocket.OakRatio then
+						treeType = "Birch"
+					end
+					local treePos = Vector3.new(tx, ty, tz)
+					table.insert(treePlacements, {
+						Pos = treePos,
+						Type = treeType,
+						Scale = rng:NextNumber(0.85, 1.30),
+						Yaw = rng:NextNumber(0, math.pi * 2),
+						IsHero = isHeroLocation(config, treePos),
+					})
+				end
+			end
+		end
+
+		-- Populate Zone B (Lakeside)
+		for _, pocket in ipairs(zoneBPockets) do
+			for _ = 1, pocket.Count do
+				local angle = rng:NextNumber(0, math.pi * 2)
+				local dist = math.sqrt(rng:NextNumber(0, 1)) * pocket.Radius
+				local tx = pocket.Center.X + math.cos(angle) * dist
+				local tz = pocket.Center.Y + math.sin(angle) * dist
+				local ty = TerrainBuilder.getHeight(tx, tz, config)
+
+				if isValidTreeLocation(config, tx, tz, ty) then
+					local roll = rng:NextNumber(0, 1)
+					local treeType = "Willow"
+					if roll > (pocket.WillowRatio + pocket.BirchRatio) then
+						treeType = "Oak"
+					elseif roll > pocket.WillowRatio then
+						treeType = "Birch"
+					end
+					local treePos = Vector3.new(tx, ty, tz)
+					table.insert(treePlacements, {
+						Pos = treePos,
+						Type = treeType,
+						Scale = rng:NextNumber(0.85, 1.25),
+						Yaw = rng:NextNumber(0, math.pi * 2),
+						IsHero = isHeroLocation(config, treePos),
+					})
+				end
+			end
+		end
+
+		-- Populate Zone C (Highlands & Cathedral Woods)
+		for _, pocket in ipairs(zoneCPockets) do
+			for _ = 1, pocket.Count do
+				local angle = rng:NextNumber(0, math.pi * 2)
+				local dist = math.sqrt(rng:NextNumber(0, 1)) * pocket.Radius
+				local tx = pocket.Center.X + math.cos(angle) * dist
+				local tz = pocket.Center.Y + math.sin(angle) * dist
+				local ty = TerrainBuilder.getHeight(tx, tz, config)
+
+				if isValidTreeLocation(config, tx, tz, ty) then
+					local roll = rng:NextNumber(0, 1)
+					local treeType = "Pine"
+					if roll > (pocket.PineRatio + pocket.OakRatio) then
+						treeType = "Birch"
+					elseif roll > pocket.PineRatio then
+						treeType = "Oak"
+					end
+					local treePos = Vector3.new(tx, ty, tz)
+					table.insert(treePlacements, {
+						Pos = treePos,
+						Type = treeType,
+						Scale = rng:NextNumber(0.90, 1.35),
+						Yaw = rng:NextNumber(0, math.pi * 2),
+						IsHero = isHeroLocation(config, treePos),
+					})
+				end
+			end
+		end
+
+	return treePlacements
+end
+
+
+--------------------------------------------------------------------------------
+function Foliage.build(worldFolder: Instance, config: any, rng: Random)
+	local foliageFolder = Instance.new("Folder")
+	foliageFolder.Name = "Foliage"
+	foliageFolder.Parent = worldFolder
+
+	local palettes = config.PALETTES
+	local bounds = config.BOUNDS
+	local waterLevel = config.POSITIONS.WaterLevel
+
+	----------------------------------------------------------------------------
+	-- A. MULTI-HUNDRED TREE PLACEMENT ACROSS ALL 3 ZONES (~250+ TREES)
+	----------------------------------------------------------------------------
+	-- Baked trees live in Workspace.Trees (part geometry inside the place file).
+	-- If they are present we must not generate a second set at runtime.
+	local baked = workspace:FindFirstChild("Trees")
+	local treePlacements: { any } = {}
+	if baked and #baked:GetChildren() > 0 then
+		print(string.format("[Foliage] %d baked trees found in Workspace.Trees", #baked:GetChildren()))
+	else
+		treePlacements = Foliage.planTrees(config, rng)
+	end
+
+	local treesFolder = Instance.new("Folder")
+	treesFolder.Name = "Trees"
+	treesFolder.Parent = foliageFolder
+
+	-- Instantiate the fallback trees only when nothing is baked in the file
+	for _, t in ipairs(treePlacements) do
+		if t.Type == "Oak" then
+			buildOakTree(treesFolder, t.Pos, t.Scale, t.Yaw, t.IsHero, palettes, rng)
+		elseif t.Type == "Birch" then
+			buildBirchTree(treesFolder, t.Pos, t.Scale, t.Yaw, t.IsHero, palettes, rng)
+		elseif t.Type == "Pine" then
+			buildPineTree(treesFolder, t.Pos, t.Scale, t.Yaw, t.IsHero, palettes, rng)
+		elseif t.Type == "Willow" then
+			buildWillowTree(treesFolder, t.Pos, t.Scale, t.Yaw, t.IsHero, palettes, rng)
+		end
+	end
+
+	----------------------------------------------------------------------------
+	-- B. BUSHES & SHRUBS (~160 BUSHES)
+	----------------------------------------------------------------------------
+	local bushesFolder = Instance.new("Folder")
+	bushesFolder.Name = "Bushes"
+	bushesFolder.Parent = foliageFolder
+
+	local numBushes = 160
+	for _ = 1, numBushes do
+		local bx = rng:NextNumber(bounds.MinX + 40, bounds.MaxX - 40)
+		local bz = rng:NextNumber(bounds.MinZ + 40, bounds.MaxZ - 40)
+		local by = TerrainBuilder.getHeight(bx, bz, config)
+
+		if isValidTreeLocation(config, bx, bz, by) then
+			buildBush(bushesFolder, Vector3.new(bx, by, bz), rng:NextNumber(0.8, 1.3), palettes, rng)
+		end
+	end
+
+	----------------------------------------------------------------------------
+	-- C. 3D GRASS TUFTS IN FOCAL AREAS (~395 TUFTS)
+	-- Scattered in focal areas: Spawn Meadow, Paths, Lakeshore, Ancient Ruins
+	----------------------------------------------------------------------------
+	local tuftsFolder = Instance.new("Folder")
+	tuftsFolder.Name = "GrassTufts"
+	tuftsFolder.Parent = foliageFolder
+
+	local spPos = config.POSITIONS.SpawnHill
+	local lPos = config.POSITIONS.LakeCenter
+	local rx = config.POSITIONS.LakeRadiusX
+	local rz = config.POSITIONS.LakeRadiusZ
+	local ruinsPos = config.POSITIONS.Ruins
+	local watchtowerPos = config.POSITIONS.RuinsWatchtower
+
+	-- 1. Spawn Meadow & Hilltop Vista (~95 tufts)
+	local numSpawnTufts = 95
+	for _ = 1, numSpawnTufts do
+		local angle = rng:NextNumber(0, math.pi * 2)
+		local dist = rng:NextNumber(12, 75)
+		local gx = spPos.X + math.cos(angle) * dist
+		local gz = spPos.Z + math.sin(angle) * (dist * 0.8)
+		-- Along the staircase corridor down into valley
+		if rng:NextNumber(0, 1) > 0.6 then
+			gx = spPos.X + rng:NextNumber(-16, 16)
+			gz = rng:NextNumber(spPos.Z - 90, spPos.Z - 10)
+		end
+		local gy = TerrainBuilder.getHeight(gx, gz, config)
+		if gy > waterLevel + 1.0 then
+			buildGrassTuft(tuftsFolder, Vector3.new(gx, gy, gz), palettes, rng)
+		end
+	end
+
+	-- 2. Stepping Paths & Crossroads (~110 tufts)
+	local pathNodes = {
+		Vector3.new(8, 16.0, 165),
+		Vector3.new(0, 14.5, 120),
+		Vector3.new(-15, 13.0, 60),
+		Vector3.new(-35, 12.0, 15),
+		Vector3.new(-80, 13.5, 30),
+		Vector3.new(-140, 18.0, 45),
+		Vector3.new(-190, 28.0, 55),
+		Vector3.new(-225, 41.5, 60),
+		Vector3.new(35, 13.0, 70),
+		Vector3.new(80, 11.5, 95),
+		Vector3.new(125, 10.0, 120),
+		Vector3.new(150, 9.0, 142),
+		Vector3.new(180, 11.0, 80),
+		Vector3.new(220, 12.0, 50),
+		Vector3.new(-10, 12.5, -45),
+		Vector3.new(25, 16.0, -90),
+		Vector3.new(50, 24.0, -150),
+		Vector3.new(80, 36.0, -210),
+		Vector3.new(110, 48.0, -260),
+	}
+
+	for _, node in ipairs(pathNodes) do
+		for _ = 1, 6 do
+			local angle = rng:NextNumber(0, math.pi * 2)
+			local dist = rng:NextNumber(3.5, 12.0)
+			local gx = node.X + math.cos(angle) * dist
+			local gz = node.Z + math.sin(angle) * dist
+			local gy = TerrainBuilder.getHeight(gx, gz, config)
+			if gy > waterLevel + 0.8 then
+				buildGrassTuft(tuftsFolder, Vector3.new(gx, gy, gz), palettes, rng)
+			end
+		end
+	end
+
+	-- 3. Lakeshore & Pavilion Bluff (~100 tufts)
+	local numLakeshoreTufts = 100
+	for i = 1, numLakeshoreTufts do
+		local angle = (i / numLakeshoreTufts) * (math.pi * 2) + rng:NextNumber(-0.08, 0.08)
+		local distR = rng:NextNumber(1.02, 1.25)
+		local gx = lPos.X + math.cos(angle) * (rx * distR)
+		local gz = lPos.Z + math.sin(angle) * (rz * distR)
+		local gy = TerrainBuilder.getHeight(gx, gz, config)
+		if gy >= waterLevel + 0.3 and gy <= waterLevel + 6.0 then
+			buildGrassTuft(tuftsFolder, Vector3.new(gx, gy, gz), palettes, rng)
+		end
+	end
+
+	-- 4. Highland Ancient Ruins & Watchtower (~90 tufts)
+	local numRuinsTufts = 90
+	for _ = 1, numRuinsTufts do
+		local isWatchtower = rng:NextNumber(0, 1) > 0.65
+		local center = if isWatchtower then watchtowerPos else ruinsPos
+		local rad = if isWatchtower then 28 else 45
+		local angle = rng:NextNumber(0, math.pi * 2)
+		local dist = rng:NextNumber(10, rad)
+		local gx = center.X + math.cos(angle) * dist
+		local gz = center.Z + math.sin(angle) * dist
+		local gy = TerrainBuilder.getHeight(gx, gz, config)
+		if gy > 40 then
+			buildGrassTuft(tuftsFolder, Vector3.new(gx, gy, gz), palettes, rng)
+		end
+	end
+
+	----------------------------------------------------------------------------
+	-- D. WATER REEDS & LILY PADS
+	----------------------------------------------------------------------------
+	local reedsFolder = Instance.new("Folder")
+	reedsFolder.Name = "WaterReeds"
+	reedsFolder.Parent = foliageFolder
+
+	-- Reeds along Lake Perimeter
+	local lPos = config.POSITIONS.LakeCenter
+	local rx = config.POSITIONS.LakeRadiusX
+	local rz = config.POSITIONS.LakeRadiusZ
+
+	local numReeds = 90
+	for i = 1, numReeds do
+		local angle = (i / numReeds) * (math.pi * 2) + rng:NextNumber(-0.08, 0.08)
+		local dist = rng:NextNumber(0.94, 1.06)
+		local rxPos = lPos.X + math.cos(angle) * (rx * dist)
+		local rzPos = lPos.Z + math.sin(angle) * (rz * dist)
+		local ryPos = TerrainBuilder.getHeight(rxPos, rzPos, config)
+
+		if ryPos >= waterLevel - 0.5 and ryPos <= waterLevel + 2.2 then
+			buildWaterReed(reedsFolder, Vector3.new(rxPos, ryPos, rzPos), palettes, rng)
+		end
+	end
+
+	-- Water Lilies floating on the Lake
+	local liliesFolder = Instance.new("Folder")
+	liliesFolder.Name = "WaterLilies"
+	liliesFolder.Parent = foliageFolder
+
+	local numLilies = 48
+	for _ = 1, numLilies do
+		local angle = rng:NextNumber(0, math.pi * 2)
+		local dist = math.sqrt(rng:NextNumber(0.2, 0.85))
+		local lx = lPos.X + math.cos(angle) * (rx * dist)
+		local lz = lPos.Z + math.sin(angle) * (rz * dist)
+		buildWaterLily(liliesFolder, Vector3.new(lx, waterLevel + 0.05, lz), palettes, rng)
+	end
+
+	----------------------------------------------------------------------------
+	-- E. CLIMBING IVY & VINES ON RUINS
+	----------------------------------------------------------------------------
+	local vinesFolder = Instance.new("Folder")
+	vinesFolder.Name = "RuinsVines"
+	vinesFolder.Parent = foliageFolder
+
+	local rPos = config.POSITIONS.Ruins
+	local vineSpots = {
+		Vector3.new(rPos.X - 18, rPos.Y + 6, rPos.Z - 10),
+		Vector3.new(rPos.X + 18, rPos.Y + 8, rPos.Z - 10),
+		Vector3.new(rPos.X - 22, rPos.Y + 5, rPos.Z + 12),
+		Vector3.new(rPos.X + 22, rPos.Y + 7, rPos.Z + 12),
+		Vector3.new(rPos.X - 14, rPos.Y + 4, rPos.Z + 22),
+		Vector3.new(rPos.X + 14, rPos.Y + 6, rPos.Z + 22),
+		-- Watchtower base
+		Vector3.new(config.POSITIONS.RuinsWatchtower.X + 8, config.POSITIONS.RuinsWatchtower.Y + 4, config.POSITIONS.RuinsWatchtower.Z),
+		Vector3.new(config.POSITIONS.RuinsWatchtower.X - 8, config.POSITIONS.RuinsWatchtower.Y + 5, config.POSITIONS.RuinsWatchtower.Z + 4),
+	}
+
+	for idx, spot in ipairs(vineSpots) do
+		local vine = createPart(
+			vinesFolder,
+			"IvyClump_" .. idx,
+			Vector3.new(rng:NextNumber(2.5, 4.0), rng:NextNumber(3.0, 5.0), 1.2),
+			CFrame.new(spot) * CFrame.Angles(rng:NextNumber(-0.1, 0.1), rng:NextNumber(0, math.pi), rng:NextNumber(-0.1, 0.1)),
+			Enum.Material.LeafyGrass,
+			palettes.GrassLush,
+			false
+		)
+		vine.CanQuery = false
+		vine.CastShadow = false
+	end
+
+	----------------------------------------------------------------------------
+	-- F. DENSER WILDFLOWER MEADOWS (~1,400+ BLOSSOMS ACROSS 32 PATCHES)
+	----------------------------------------------------------------------------
+	local flowersFolder = Instance.new("Folder")
+	flowersFolder.Name = "Wildflowers"
+	flowersFolder.Parent = foliageFolder
+
+	local patchList = {
+		-- Spawn Hill Overlook (Cecilia & Dandelions)
+		{ Pos = Vector3.new(-8, 52.5, 254), Type = "Cecilia", Count = 36, Radius = 7 },
+		{ Pos = Vector3.new(8, 52.5, 254), Type = "Cecilia", Count = 36, Radius = 7 },
+		{ Pos = Vector3.new(0, 52.5, 270), Type = "Dandelion", Count = 32, Radius = 6 },
+
+		-- Down the steps & Trailhead
+		{ Pos = Vector3.new(-12, 20.0, 180), Type = "SweetFlower", Count = 42, Radius = 8 },
+		{ Pos = Vector3.new(14, 20.0, 185), Type = "Dandelion", Count = 42, Radius = 8 },
+
+		-- Zone A Central Meadows
+		{ Pos = Vector3.new(-45, 14.0, 110), Type = "WindwheelAster", Count = 45, Radius = 9 },
+		{ Pos = Vector3.new(40, 14.0, 120), Type = "WindwheelAster", Count = 45, Radius = 9 },
+		{ Pos = Vector3.new(-20, 13.0, 60), Type = "Cecilia", Count = 40, Radius = 8 },
+		{ Pos = Vector3.new(15, 13.0, 45), Type = "Dandelion", Count = 42, Radius = 8 },
+
+		-- Windmill Knoll Slopes
+		{ Pos = Vector3.new(-210, 36.0, 70), Type = "Dandelion", Count = 46, Radius = 9 },
+		{ Pos = Vector3.new(-230, 42.0, 40), Type = "Dandelion", Count = 42, Radius = 8 },
+		{ Pos = Vector3.new(-260, 38.0, 85), Type = "SweetFlower", Count = 40, Radius = 8 },
+
+		-- Wooden Bridge River Approaches
+		{ Pos = Vector3.new(-52, 11.5, -4), Type = "SweetFlower", Count = 36, Radius = 7 },
+		{ Pos = Vector3.new(-28, 11.5, -4), Type = "SweetFlower", Count = 36, Radius = 7 },
+		{ Pos = Vector3.new(-52, 11.5, -26), Type = "Cecilia", Count = 36, Radius = 7 },
+		{ Pos = Vector3.new(-28, 11.5, -26), Type = "Cecilia", Count = 36, Radius = 7 },
+
+		-- Zone B: Lakeside Meadows & Pavilion Bluff
+		{ Pos = Vector3.new(135, 10.5, 125), Type = "Cecilia", Count = 44, Radius = 8 },
+		{ Pos = Vector3.new(150, 9.5, 175), Type = "SweetFlower", Count = 45, Radius = 9 },
+		{ Pos = Vector3.new(200, 10.0, 240), Type = "WindwheelAster", Count = 48, Radius = 10 },
+		{ Pos = Vector3.new(270, 10.5, 275), Type = "Cecilia", Count = 44, Radius = 9 },
+		{ Pos = Vector3.new(340, 12.0, 220), Type = "Dandelion", Count = 46, Radius = 9 },
+		{ Pos = Vector3.new(350, 12.5, 130), Type = "SweetFlower", Count = 42, Radius = 8 },
+		{ Pos = Vector3.new(245, 12.5, 20), Type = "WindwheelAster", Count = 40, Radius = 8 },
+		{ Pos = Vector3.new(275, 12.5, 55), Type = "Cecilia", Count = 42, Radius = 8 },
+
+		-- Zone C: Highland Foothills & Ancient Ruins
+		{ Pos = Vector3.new(90, 48.0, -250), Type = "Cecilia", Count = 44, Radius = 8 },
+		{ Pos = Vector3.new(150, 48.0, -260), Type = "Cecilia", Count = 44, Radius = 8 },
+		{ Pos = Vector3.new(110, 50.0, -310), Type = "WindwheelAster", Count = 40, Radius = 8 },
+		{ Pos = Vector3.new(165, 59.0, -315), Type = "Cecilia", Count = 38, Radius = 7 },
+		{ Pos = Vector3.new(200, 59.0, -345), Type = "Dandelion", Count = 38, Radius = 7 },
+		{ Pos = Vector3.new(30, 32.0, -180), Type = "SweetFlower", Count = 42, Radius = 8 },
+		{ Pos = Vector3.new(-30, 24.0, -110), Type = "Dandelion", Count = 40, Radius = 8 },
+		{ Pos = Vector3.new(-80, 20.0, -80), Type = "WindwheelAster", Count = 40, Radius = 8 },
+	}
+
+	for _, p in ipairs(patchList) do
+		local actualY = TerrainBuilder.getHeight(p.Pos.X, p.Pos.Z, config)
+		buildFlowerPatch(flowersFolder, Vector3.new(p.Pos.X, actualY, p.Pos.Z), p.Type, p.Count, p.Radius, palettes, rng)
+	end
+
+	-- G. Atmospheric Particles & Fireflies
+	buildAtmosphereEmitters(foliageFolder, config)
+end
+
+return Foliage

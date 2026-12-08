@@ -1,0 +1,110 @@
+{
+ "models": {
+  "Oak": {
+   "assetId": "135451632648880",
+   "creator": "10309221053",
+   "type": "Model",
+   "state": "Active"
+  },
+  "Birch": {
+   "assetId": "129700818857050",
+   "creator": "10309221053",
+   "type": "Model",
+   "state": "Active"
+  },
+  "Pine": {
+   "assetId": "100611469820871",
+   "creator": "10309221053",
+   "type": "Model",
+   "state": "Active"
+  },
+  "Willow": {
+   "assetId": "118254767636924",
+   "creator": "10309221053",
+   "type": "Model",
+   "state": "Active"
+  }
+ },
+ "assets": {
+  "Willow_leaves_mesh": {
+   "assetId": "89654104943452",
+   "creator": "10309221053",
+   "type": "Mesh"
+  },
+  "Willow_leaves_tex": {
+   "assetId": "131600621448074",
+   "creator": "10309221053",
+   "type": "Image"
+  },
+  "Willow_bark_mesh": {
+   "assetId": "117389311162200",
+   "creator": "10309221053",
+   "type": "Mesh"
+  },
+  "Willow_bark_tex": {
+   "assetId": "127448893749288",
+   "creator": "10309221053",
+   "type": "Image"
+  },
+  "Oak_leaves_mesh": {
+   "assetId": "87672302064838",
+   "creator": "10309221053",
+   "type": "Mesh"
+  },
+  "Oak_leaves_tex": {
+   "assetId": "80363619193434",
+   "creator": "10309221053",
+   "type": "Image"
+  },
+  "Oak_bark_mesh": {
+   "assetId": "100819655146330",
+   "creator": "10309221053",
+   "type": "Mesh"
+  },
+  "Oak_bark_tex": {
+   "assetId": "127448893749288",
+   "creator": "10309221053",
+   "type": "Image"
+  },
+  "Pine_leaves_mesh": {
+   "assetId": "83740405662984",
+   "creator": "10309221053",
+   "type": "Mesh"
+  },
+  "Pine_leaves_tex": {
+   "assetId": "122625942955215",
+   "creator": "10309221053",
+   "type": "Image"
+  },
+  "Pine_bark_mesh": {
+   "assetId": "121094571448388",
+   "creator": "10309221053",
+   "type": "Mesh"
+  },
+  "Pine_bark_tex": {
+   "assetId": "127209079231556",
+   "creator": "10309221053",
+   "type": "Image"
+  },
+  "Birch_leaves_mesh": {
+   "assetId": "135465964899792",
+   "creator": "10309221053",
+   "type": "Mesh"
+  },
+  "Birch_leaves_tex": {
+   "assetId": "85582802192824",
+   "creator": "10309221053",
+   "type": "Image"
+  },
+  "Birch_bark_mesh": {
+   "assetId": "96270861354849",
+   "creator": "10309221053",
+   "type": "Mesh"
+  },
+  "Birch_bark_tex": {
+   "assetId": "118071316770021",
+   "creator": "10309221053",
+   "type": "Image"
+  }
+ }
+}

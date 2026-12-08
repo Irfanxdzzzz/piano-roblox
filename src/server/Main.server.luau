@@ -63,24 +63,4 @@ if type(note) ~= "string" or typeof(piano) ~= "Instance" or not piano:IsDescenda
 	if key and key:IsA("BasePart") then triggerNote(player, key) end
 end)
 
--- Locate windmill blades for server-side state maintenance
-task.defer(function()
-	local world = Workspace:WaitForChild("World")
-	local structures = world:WaitForChild("Structures")
-	local windmill = structures:WaitForChild("Windmill")
-	local bladesModel = windmill:WaitForChild("WindmillBlades") :: Model
-
-	local rotSpeed = bladesModel:GetAttribute("RotationSpeed") or 0.35
-
-	-- Server-side fallback rotation update (modest interval to minimize network overhead)
-	local lastTime = os.clock()
-	RunService.Heartbeat:Connect(function()
-		local now = os.clock()
-		local dt = now - lastTime
-		if dt >= 0.05 then
-			lastTime = now
-			local currentPivot = bladesModel:GetPivot()
-			bladesModel:PivotTo(currentPivot * CFrame.Angles(dt * rotSpeed, 0, 0))
-		end
-	end)
-end)
+-- (The windmill was removed for the ancient Javanese setting.)

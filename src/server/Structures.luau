@@ -674,102 +674,7 @@ local function buildLakesideStructures(parent: Instance, config: any)
 	createPart(dockModel, "BoatStern", Vector3.new(0.5, 1.6, 5.2), boatCF * CFrame.new(-6.0, 0.55, 0), Enum.Material.Wood, palettes.WoodDark)
 	createPart(dockModel, "BoatSeat", Vector3.new(1.4, 0.35, 4.2), boatCF * CFrame.new(0, 0.85, 0), Enum.Material.WoodPlanks, palettes.WoodWarm)
 
-	-- B. LAKESIDE TEA PAVILION / GAZEBO
-	local pavPos = config.POSITIONS.LakesidePavilion
-	local pavModel = Instance.new("Model")
-	pavModel.Name = "LakesidePavilion"
-	pavModel.Parent = lakesideFolder
-
-	-- Circular Stone Foundation
-	createCylinder(
-		pavModel,
-		"PavilionBase",
-		2.0,
-		26,
-		CFrame.new(pavPos.X, pavPos.Y + 1.0, pavPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
-		Enum.Material.Cobblestone,
-		palettes.StoneAncient
-	)
-
-	-- 6 Carved Timber Columns
-	local numCols = 6
-	local colRadius = 10.5
-	for i = 1, numCols do
-		local angle = (i / numCols) * (math.pi * 2)
-		local cx = pavPos.X + math.cos(angle) * colRadius
-		local cz = pavPos.Z + math.sin(angle) * colRadius
-		createCylinder(
-			pavModel,
-			"PavilionCol_" .. i,
-			13,
-			1.6,
-			CFrame.new(cx, pavPos.Y + 8.5, cz) * CFrame.Angles(0, 0, math.rad(90)),
-			Enum.Material.Wood,
-			palettes.WoodBeamDark
-		)
-	end
-
-	-- Conical / Pagoda Terracotta Roof Tiers
-	createCylinder(
-		pavModel,
-		"PavilionRoofTier1",
-		2.4,
-		28,
-		CFrame.new(pavPos.X, pavPos.Y + 15.5, pavPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
-		Enum.Material.WoodPlanks,
-		palettes.RoofTerracotta
-	)
-	createCylinder(
-		pavModel,
-		"PavilionRoofTier2",
-		2.4,
-		20,
-		CFrame.new(pavPos.X, pavPos.Y + 17.5, pavPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
-		Enum.Material.WoodPlanks,
-		palettes.RoofTerracotta
-	)
-	createCylinder(
-		pavModel,
-		"PavilionRoofTier3",
-		2.4,
-		12,
-		CFrame.new(pavPos.X, pavPos.Y + 19.5, pavPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
-		Enum.Material.WoodPlanks,
-		palettes.RoofTerracotta
-	)
-	createPart(
-		pavModel,
-		"PavilionFinial",
-		Vector3.new(0.9, 3.5, 0.9),
-		CFrame.new(pavPos.X, pavPos.Y + 22.0, pavPos.Z),
-		Enum.Material.Wood,
-		palettes.WoodDark
-	)
-
-	-- Hanging central lantern
-	local cLantern = createPart(pavModel, "CenterLantern", Vector3.new(1.4, 1.6, 1.4), CFrame.new(pavPos.X, pavPos.Y + 13.5, pavPos.Z), Enum.Material.Neon, palettes.GlowLantern, false)
-	cLantern.CastShadow = false
-	local clLight = Instance.new("PointLight")
-	clLight.Color = palettes.GlowLantern
-	clLight.Brightness = 2.4
-	clLight.Range = 22
-	clLight.Shadows = true
-	clLight.Parent = cLantern
-
-	-- Central stone table and wooden benches
-	createCylinder(
-		pavModel,
-		"StoneTable",
-		2.2,
-		5.5,
-		CFrame.new(pavPos.X, pavPos.Y + 3.1, pavPos.Z) * CFrame.Angles(0, 0, math.rad(90)),
-		Enum.Material.Slate,
-		palettes.StoneAncient
-	)
-	-- The two benches either side of the table are built in
-	-- buildLandmarkSeating (both used to face away from the table and hover
-	-- above the floor with no legs).
-	pavModel:SetAttribute("FloorTopY", pavPos.Y + 2.0)
+	-- (Lakeside tea pavilion replaced by the Javanese pendopo)
 end
 
 --------------------------------------------------------------------------------
@@ -2436,6 +2341,370 @@ local function buildLandmarkSeating(parent: Instance, folder: Instance, interact
 	end
 end
 
+--------------------------------------------------------------------------------
+-- 14. NUANSA JAWA KUNO (Ancient Javanese countryside)
+-- Joglo / pendopo, gubug, lumbung padi, candi with gapura bentar, sawah,
+-- coconut palms and bamboo groves. Replaces the windmill, cathedral, Greek
+-- ruins and Chinese pavilion, which did not fit the setting.
+--------------------------------------------------------------------------------
+local JAVA = {
+	Andesite = Color3.fromRGB(98, 96, 92),
+	AndesiteDark = Color3.fromRGB(74, 72, 70),
+	AndesiteMoss = Color3.fromRGB(92, 104, 82),
+	Teak = Color3.fromRGB(120, 76, 42),
+	TeakDark = Color3.fromRGB(84, 52, 30),
+	Genteng = Color3.fromRGB(146, 70, 46),
+	GentengDark = Color3.fromRGB(116, 54, 38),
+	Ijuk = Color3.fromRGB(70, 54, 38),
+	Thatch = Color3.fromRGB(168, 136, 80),
+	Bamboo = Color3.fromRGB(196, 172, 100),
+	BambooGreen = Color3.fromRGB(112, 150, 62),
+	Rice = Color3.fromRGB(122, 178, 66),
+	RiceGold = Color3.fromRGB(196, 186, 86),
+	Paddy = Color3.fromRGB(70, 110, 96),
+	Pematang = Color3.fromRGB(104, 84, 56),
+	Palm = Color3.fromRGB(64, 120, 48),
+	PalmTrunk = Color3.fromRGB(128, 104, 78),
+	Tikar = Color3.fromRGB(206, 178, 118),
+	Brass = Color3.fromRGB(196, 150, 64),
+}
+
+local function frameAt(x: number, y: number, z: number, yaw: number): CFrame
+	return CFrame.new(x, y, z) * CFrame.Angles(0, yaw, 0)
+end
+
+-- Hipped roof made of four sloped panels (tiles overlap at the corners).
+local function hipRoof(model: Instance, name: string, base: CFrame, halfX: number, halfZ: number, rise: number, overhang: number, color: Color3, material: Enum.Material)
+	local angZ = math.atan2(rise, halfZ)
+	local angX = math.atan2(rise, halfX)
+	local lenZ = math.sqrt(halfZ * halfZ + rise * rise) + overhang
+	local lenX = math.sqrt(halfX * halfX + rise * rise) + overhang
+	for _, s in ipairs({ -1, 1 }) do
+		createPart(model, name .. "_FB" .. s, Vector3.new(halfX * 2 + overhang * 2, 0.5, lenZ),
+			base * CFrame.new(0, rise * 0.5, s * (halfZ * 0.5 + overhang * 0.3)) * CFrame.Angles(s * angZ, 0, 0), material, color)
+		createPart(model, name .. "_LR" .. s, Vector3.new(lenX, 0.5, halfZ * 2 + overhang * 2),
+			base * CFrame.new(s * (halfX * 0.5 + overhang * 0.3), rise * 0.5, 0) * CFrame.Angles(0, 0, -s * angX), material, color)
+	end
+end
+
+-- Gable roof (two panels) along local X.
+local function gableRoof(model: Instance, name: string, base: CFrame, halfX: number, halfZ: number, rise: number, overhang: number, color: Color3, material: Enum.Material)
+	local ang = math.atan2(rise, halfZ)
+	local len = math.sqrt(halfZ * halfZ + rise * rise) + overhang
+	for _, s in ipairs({ -1, 1 }) do
+		createPart(model, name .. "_Slope" .. s, Vector3.new(halfX * 2 + overhang * 2, 0.45, len),
+			base * CFrame.new(0, rise * 0.5, s * (halfZ * 0.5 + overhang * 0.3)) * CFrame.Angles(s * ang, 0, 0), material, color)
+	end
+	createPart(model, name .. "_Ridge", Vector3.new(halfX * 2 + overhang * 2 + 0.4, 0.5, 0.6), base * CFrame.new(0, rise + 0.1, 0), Enum.Material.Wood, JAVA.TeakDark)
+end
+
+-- Joglo / pendopo: open hall on stone umpak, 4 soko guru + ring of posts,
+-- two-tier joglo roof (wide penanggap + steep brunjung) with a mustaka crown.
+local function buildJoglo(parent: Instance, name: string, x: number, z: number, yaw: number, config: any, s: number)
+	local model = newPropModel(parent, name)
+	local g = footGroundY(x, z, 10 * s, 10 * s, config)
+	local floorTop = g + 1.4
+	local base = frameAt(x, 0, z, yaw)
+
+	createPart(model, name .. "_Bebatur", Vector3.new(21 * s, 2.4, 21 * s), base * CFrame.new(0, floorTop - 1.2, 0), Enum.Material.Slate, JAVA.Andesite)
+	createPart(model, name .. "_Lantai", Vector3.new(20 * s, 0.2, 20 * s), base * CFrame.new(0, floorTop + 0.1, 0), Enum.Material.Wood, Color3.fromRGB(150, 104, 66))
+	-- front steps
+	for i = 1, 2 do
+		createPart(model, name .. "_Undak" .. i, Vector3.new(6 * s, 0.7, 1.2), base * CFrame.new(0, floorTop - 0.35 - (i - 1) * 0.7, 10.5 * s + i * 1.1 - 0.4), Enum.Material.Slate, JAVA.AndesiteDark)
+	end
+
+	local postTop = floorTop + 6.5
+	local function post(px: number, pz: number, top: number, w: number)
+		createPart(model, name .. "_Umpak", Vector3.new(w + 0.7, 0.6, w + 0.7), base * CFrame.new(px, floorTop + 0.5, pz), Enum.Material.Slate, JAVA.AndesiteDark)
+		createPart(model, name .. "_Saka", Vector3.new(w, top - floorTop, w), base * CFrame.new(px, (top + floorTop) * 0.5 + 0.4, pz), Enum.Material.Wood, JAVA.Teak)
+	end
+	local guru = 3.4 * s
+	for _, a in ipairs({ -1, 1 }) do
+		for _, b in ipairs({ -1, 1 }) do
+			post(a * guru, b * guru, floorTop + 10.5, 1.0)
+		end
+	end
+	local outer = 8.8 * s
+	for i = -1, 1 do
+		for _, sgn in ipairs({ -1, 1 }) do
+			post(i * outer, sgn * outer, postTop, 0.8)
+			if i ~= 0 or true then
+				post(sgn * outer, i * outer, postTop, 0.8)
+			end
+		end
+	end
+	-- beams
+	for _, sgn in ipairs({ -1, 1 }) do
+		createPart(model, name .. "_Blandar", Vector3.new(outer * 2 + 1, 0.6, 0.7), base * CFrame.new(0, postTop + 0.7, sgn * outer), Enum.Material.Wood, JAVA.TeakDark)
+		createPart(model, name .. "_Pengeret", Vector3.new(0.7, 0.6, outer * 2 + 1), base * CFrame.new(sgn * outer, postTop + 0.7, 0), Enum.Material.Wood, JAVA.TeakDark)
+	end
+	-- tumpang sari (stacked timber ring over the soko guru)
+	for k = 0, 2 do
+		local w = (guru * 2 + 1.2) + k * 0.9
+		createPart(model, name .. "_TumpangSari" .. k, Vector3.new(w, 0.5, w), base * CFrame.new(0, floorTop + 10.9 + k * 0.5, 0), Enum.Material.Wood, if k % 2 == 0 then JAVA.TeakDark else JAVA.Brass)
+	end
+
+	-- roof
+	hipRoof(model, name .. "_Penanggap", base * CFrame.new(0, postTop + 1.0, 0), outer + 0.6, outer + 0.6, 3.6, 1.8 * s, JAVA.Genteng, Enum.Material.Slate)
+	createPart(model, name .. "_Lisplang", Vector3.new(guru * 2 + 2.6, 1.3, guru * 2 + 2.6), base * CFrame.new(0, floorTop + 12.6, 0), Enum.Material.Wood, JAVA.TeakDark)
+	hipRoof(model, name .. "_Brunjung", base * CFrame.new(0, floorTop + 13.1, 0), guru + 1.6, guru + 0.4, 6.5, 0.8, JAVA.GentengDark, Enum.Material.Slate)
+	createPart(model, name .. "_Wuwung", Vector3.new(guru * 2 + 4.2, 0.7, 0.8), base * CFrame.new(0, floorTop + 19.7, 0), Enum.Material.Slate, JAVA.AndesiteDark)
+	createPart(model, name .. "_Mustaka", Vector3.new(0.9, 1.8, 0.9), base * CFrame.new(0, floorTop + 20.8, 0), Enum.Material.Metal, JAVA.Brass)
+
+	-- tikar (mat) for lesehan, gong on a stand, two cushions to sit on
+	createPart(model, name .. "_Tikar", Vector3.new(8 * s, 0.08, 6 * s), base * CFrame.new(0, floorTop + 0.24, 1.0), Enum.Material.Fabric, JAVA.Tikar, false)
+	local gf = base * CFrame.new(-5.2 * s, floorTop, -5.2 * s)
+	for _, sx in ipairs({ -1.6, 1.6 }) do
+		createPart(model, name .. "_GayorTiang", Vector3.new(0.4, 5.2, 0.4), gf * CFrame.new(sx, 2.8, 0), Enum.Material.Wood, JAVA.TeakDark)
+	end
+	createPart(model, name .. "_GayorPalang", Vector3.new(3.8, 0.5, 0.5), gf * CFrame.new(0, 5.4, 0), Enum.Material.Wood, JAVA.Brass)
+	createCylinder(model, name .. "_Gong", 0.5, 2.6, gf * CFrame.new(0, 3.5, 0) * CFrame.Angles(0, math.rad(90), 0), Enum.Material.Metal, JAVA.Brass)
+	for i, sx in ipairs({ -1.6, 1.6 }) do
+		makeSeat(model, name .. "_Lungguh" .. i, Vector3.new(1.8, 0.35, 1.8), base * CFrame.new(sx, floorTop + 0.42, 2.2), Color3.fromRGB(150, 54, 44), Enum.Material.Fabric, "Lesehan")
+	end
+	return model
+end
+
+-- Gubug: small open hut on bamboo posts with a bale-bale and a thatch roof.
+local function buildGubug(parent: Instance, name: string, x: number, z: number, yaw: number, config: any)
+	local model = newPropModel(parent, name)
+	local base = frameAt(x, 0, z, yaw)
+	local offs = { Vector2.new(-3, -2.2), Vector2.new(3, -2.2), Vector2.new(-3, 2.2), Vector2.new(3, 2.2) }
+	local high = -math.huge
+	local grounds = {}
+	for i, o in ipairs(offs) do
+		local p = base:PointToWorldSpace(Vector3.new(o.X, 0, o.Y))
+		grounds[i] = rayGroundY(p.X, p.Z, config)
+		high = math.max(high, grounds[i])
+	end
+	local baleY = high + 1.7
+	local top = high + 6.2
+	for i, o in ipairs(offs) do
+		local bottom = grounds[i] - 0.8
+		local p = base:PointToWorldSpace(Vector3.new(o.X, 0, o.Y))
+		createCylinder(model, name .. "_Cagak" .. i, top - bottom, 0.5, CFrame.new(p.X, (top + bottom) * 0.5, p.Z) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Wood, JAVA.Bamboo)
+	end
+	makeSeat(model, name .. "_BaleBale", Vector3.new(6.4, 0.35, 4.6), base * CFrame.new(0, baleY, 0), JAVA.Bamboo, Enum.Material.WoodPlanks, "Bench")
+	for _, sz in ipairs({ -2.2, 2.2 }) do
+		createCylinder(model, name .. "_Usuk", 6.8, 0.35, base * CFrame.new(0, top, sz), Enum.Material.Wood, JAVA.Bamboo)
+	end
+	gableRoof(model, name .. "_Atap", base * CFrame.new(0, top, 0), 3.2, 2.4, 2.4, 0.9, JAVA.Thatch, Enum.Material.Grass)
+	local kendi = createCylinder(model, name .. "_Kendi", 0.8, 0.7, base * CFrame.new(2.3, baleY + 0.58, 1.3) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.SmoothPlastic, Color3.fromRGB(170, 92, 60), false)
+	kendi.CanCollide = false
+	return model
+end
+
+-- Lumbung padi: raised rice barn with a steep thatched roof.
+local function buildLumbung(parent: Instance, name: string, x: number, z: number, yaw: number, config: any)
+	local model = newPropModel(parent, name)
+	local base = frameAt(x, 0, z, yaw)
+	local g = footGroundY(x, z, 2.2, 2.2, config)
+	for _, a in ipairs({ -1.8, 1.8 }) do
+		for _, b in ipairs({ -1.8, 1.8 }) do
+			createPart(model, name .. "_Umpak", Vector3.new(0.9, 0.5, 0.9), base * CFrame.new(a, g + 0.1, b), Enum.Material.Slate, JAVA.AndesiteDark)
+			createPart(model, name .. "_Tiang", Vector3.new(0.5, 3.2, 0.5), base * CFrame.new(a, g + 1.9, b), Enum.Material.Wood, JAVA.TeakDark)
+			createCylinder(model, name .. "_Jamur", 0.3, 1.3, base * CFrame.new(a, g + 3.4, b) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Wood, JAVA.Teak)
+		end
+	end
+	createPart(model, name .. "_Badan", Vector3.new(4.6, 3.2, 4.6), base * CFrame.new(0, g + 5.2, 0), Enum.Material.WoodPlanks, JAVA.Teak)
+	gableRoof(model, name .. "_Atap", base * CFrame.new(0, g + 6.8, 0), 2.6, 2.6, 5.0, 0.9, JAVA.Ijuk, Enum.Material.Grass)
+	-- bamboo ladder
+	for i, sx in ipairs({ -0.6, 0.6 }) do
+		createPart(model, name .. "_Tangga" .. i, Vector3.new(0.2, 5.0, 0.2), base * CFrame.new(sx, g + 2.4, 3.3) * CFrame.Angles(math.rad(-14), 0, 0), Enum.Material.Wood, JAVA.Bamboo, false)
+	end
+	return model
+end
+
+-- Candi (Hindu-Javanese temple) with stairs, guardian arca and gapura bentar.
+local function buildCandi(parent: Instance, name: string, x: number, z: number, yaw: number, config: any)
+	local model = newPropModel(parent, name)
+	local g = footGroundY(x, z, 9, 9, config) - 0.4
+	local base = frameAt(x, g, z, yaw)
+	local function block(n: string, size: Vector3, ly: number, lz: number?, color: Color3?)
+		createPart(model, name .. "_" .. n, size, base * CFrame.new(0, ly, lz or 0), Enum.Material.Slate, color or JAVA.Andesite)
+	end
+	-- kaki candi
+	block("Batur", Vector3.new(19, 1.6, 19), 0.8, 0, JAVA.AndesiteDark)
+	block("Kaki1", Vector3.new(16, 2.2, 16), 2.7)
+	block("Pelipit1", Vector3.new(16.6, 0.5, 16.6), 4.05, 0, JAVA.AndesiteDark)
+	block("Kaki2", Vector3.new(13, 1.6, 13), 5.1, 0, JAVA.AndesiteMoss)
+	-- tubuh candi
+	local bodyBottom = 5.9
+	block("Tubuh", Vector3.new(9, 7.5, 9), bodyBottom + 3.75)
+	block("Pelipit2", Vector3.new(9.8, 0.6, 9.8), bodyBottom + 7.8, 0, JAVA.AndesiteDark)
+	block("Gerbang", Vector3.new(2.6, 4.4, 0.4), bodyBottom + 2.2, 4.4, Color3.fromRGB(20, 18, 16))
+	block("Kala", Vector3.new(3.6, 1.6, 0.6), bodyBottom + 5.2, 4.5, JAVA.AndesiteMoss)
+	for _, sx in ipairs({ -1, 1 }) do
+		createPart(model, name .. "_Relief", Vector3.new(1.8, 4.8, 0.3), base * CFrame.new(sx * 3.0, bodyBottom + 3.2, 4.55), Enum.Material.Slate, JAVA.AndesiteMoss)
+	end
+	-- atap candi: stepped tiers with small ratna on each corner
+	local y = bodyBottom + 8.1
+	for k, w in ipairs({ 8.6, 7.0, 5.4, 3.8 }) do
+		block("Atap" .. k, Vector3.new(w, 1.5, w), y + 0.75)
+		for _, a in ipairs({ -1, 1 }) do
+			for _, b in ipairs({ -1, 1 }) do
+				local r = createPart(model, name .. "_Ratna", Vector3.new(0.8, 0.8, 0.8), base * CFrame.new(a * (w * 0.5 - 0.4), y + 1.9, b * (w * 0.5 - 0.4)), Enum.Material.Slate, JAVA.AndesiteDark)
+				r.Shape = Enum.PartType.Ball
+			end
+		end
+		y += 1.5 + 0.4
+	end
+	local top = createPart(model, name .. "_Kemuncak", Vector3.new(2.6, 2.6, 2.6), base * CFrame.new(0, y + 1.0, 0), Enum.Material.Slate, JAVA.Andesite)
+	top.Shape = Enum.PartType.Ball
+	block("Puncak", Vector3.new(0.8, 2.4, 0.8), y + 3.2, 0, JAVA.AndesiteDark)
+
+	-- stairs up the front (+Z) with side walls (pipi tangga)
+	local stepCount = 8
+	for i = 1, stepCount do
+		local stepTop = bodyBottom - (i - 1) * (bodyBottom / stepCount)
+		local lz = 6.5 + i * 0.95
+		createPart(model, name .. "_Undak" .. i, Vector3.new(3.6, stepTop + 0.4, 1.0), base * CFrame.new(0, (stepTop - 0.4) * 0.5, lz), Enum.Material.Slate, JAVA.Andesite)
+	end
+	for _, sx in ipairs({ -1, 1 }) do
+		createPart(model, name .. "_PipiTangga", Vector3.new(0.9, 3.0, 8.6), base * CFrame.new(sx * 2.25, 3.4, 10.6) * CFrame.Angles(math.rad(-32), 0, 0), Enum.Material.Slate, JAVA.AndesiteDark)
+		-- arca penjaga (dwarapala)
+		local ax = sx * 4.6
+		local ag = base:PointToWorldSpace(Vector3.new(ax, 0, 16))
+		local agy = rayGroundY(ag.X, ag.Z, config)
+		local af = frameAt(ag.X, agy, ag.Z, yaw)
+		createPart(model, name .. "_ArcaAlas", Vector3.new(2.2, 1.0, 2.2), af * CFrame.new(0, 0.3, 0), Enum.Material.Slate, JAVA.AndesiteDark)
+		createPart(model, name .. "_ArcaBadan", Vector3.new(1.6, 2.6, 1.3), af * CFrame.new(0, 2.1, 0), Enum.Material.Slate, JAVA.AndesiteMoss)
+		local head = createPart(model, name .. "_ArcaKepala", Vector3.new(1.3, 1.3, 1.3), af * CFrame.new(0, 3.9, 0), Enum.Material.Slate, JAVA.AndesiteMoss)
+		head.Shape = Enum.PartType.Ball
+	end
+
+	-- gapura bentar (split gate) further in front
+	for _, sx in ipairs({ -1, 1 }) do
+		local gp = base:PointToWorldSpace(Vector3.new(sx * 4.2, 0, 23))
+		local gy = rayGroundY(gp.X, gp.Z, config) - 0.4
+		local gfm = frameAt(gp.X, gy, gp.Z, yaw)
+		local h = 0
+		for k, w in ipairs({ { 4.2, 3.0 }, { 3.6, 2.4 }, { 3.0, 2.0 }, { 2.2, 1.6 }, { 1.4, 1.2 } }) do
+			createPart(model, name .. "_Bentar" .. k, Vector3.new(w[1], w[2], 3.2 - k * 0.3), gfm * CFrame.new(sx * (k - 1) * 0.25, h + w[2] * 0.5, 0), Enum.Material.Brick, if k % 2 == 0 then Color3.fromRGB(150, 72, 50) else JAVA.Andesite)
+			h += w[2]
+		end
+	end
+	return model
+end
+
+-- Sawah: terraced rice paddies, each plot level on its own ground with a
+-- pematang (earth dike) rim and rows of rice.
+local function buildSawah(parent: Instance, name: string, x0: number, z0: number, cols: number, rows: number, config: any)
+	local model = newPropModel(parent, name)
+	local plot = 7
+	for c = 0, cols - 1 do
+		for r = 0, rows - 1 do
+			local cx, cz = x0 + c * plot, z0 + r * plot
+			local gy = footGroundY(cx, cz, plot * 0.5, plot * 0.5, config)
+			createPart(model, name .. "_Pematang", Vector3.new(plot, 1.2, plot), CFrame.new(cx, gy - 0.3, cz), Enum.Material.Ground, JAVA.Pematang)
+			local water = createPart(model, name .. "_Air", Vector3.new(plot - 1.0, 0.2, plot - 1.0), CFrame.new(cx, gy + 0.32, cz), Enum.Material.Glass, JAVA.Paddy, false)
+			water.Transparency = 0.25
+			for i = -1, 1 do
+				for j = -1, 1 do
+					local tuft = createPart(model, name .. "_Padi", Vector3.new(0.5, 1.1, 0.5), CFrame.new(cx + i * 1.8, gy + 0.9, cz + j * 1.8) * CFrame.Angles(0, (i + j) * 0.6, 0), Enum.Material.Grass, if (c + r) % 3 == 0 then JAVA.RiceGold else JAVA.Rice, false)
+					tuft.CastShadow = false
+				end
+			end
+		end
+	end
+	return model
+end
+
+-- Coconut palm with a curved trunk and drooping fronds.
+local function buildKelapa(parent: Instance, name: string, x: number, z: number, lean: number, config: any)
+	local model = newPropModel(parent, name)
+	local g = rayGroundY(x, z, config) - 0.4
+	local dir = Vector3.new(math.cos(lean), 0, math.sin(lean))
+	local p = Vector3.new(x, g, z)
+	for i = 1, 6 do
+		local bend = 0.05 + i * 0.045
+		local step = (Vector3.new(0, 1, 0) + dir * bend).Unit * 3.0
+		local q = p + step
+		local mid = (p + q) * 0.5
+		createCylinder(model, name .. "_Batang" .. i, 3.2, 1.0 - i * 0.06, CFrame.lookAt(mid, q) * CFrame.Angles(0, math.rad(90), 0), Enum.Material.Wood, JAVA.PalmTrunk)
+		p = q
+	end
+	for k = 0, 8 do
+		local a = k * (math.pi * 2 / 9)
+		local frond = CFrame.new(p) * CFrame.Angles(0, a, 0) * CFrame.Angles(math.rad(-28), 0, 0) * CFrame.new(0, 0, -3.6)
+		local f = createPart(model, name .. "_Blarak" .. k, Vector3.new(1.6, 0.15, 7.4), frond, Enum.Material.Grass, JAVA.Palm, false)
+		f.CastShadow = true
+	end
+	for k = 0, 2 do
+		local nut = createPart(model, name .. "_Kelapa" .. k, Vector3.new(0.8, 0.8, 0.8), CFrame.new(p + Vector3.new(math.cos(k * 2.1) * 0.7, -0.6, math.sin(k * 2.1) * 0.7)), Enum.Material.SmoothPlastic, Color3.fromRGB(96, 118, 46), false)
+		nut.Shape = Enum.PartType.Ball
+	end
+	return model
+end
+
+-- Bamboo grove (rumpun bambu)
+local function buildBambu(parent: Instance, name: string, x: number, z: number, config: any, seed: number)
+	local model = newPropModel(parent, name)
+	local rng = Random.new(seed)
+	for i = 1, 9 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local r = rng:NextNumber(0, 2.2)
+		local bx, bz = x + math.cos(a) * r, z + math.sin(a) * r
+		local g = rayGroundY(bx, bz, config) - 0.5
+		local h = rng:NextNumber(16, 25)
+		local lean = Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(0.08, 0.2)
+		local topP = Vector3.new(bx, g + h, bz) + lean * h
+		local mid = (Vector3.new(bx, g, bz) + topP) * 0.5
+		createCylinder(model, name .. "_Batang" .. i, h, 0.45, CFrame.lookAt(mid, topP) * CFrame.Angles(0, math.rad(90), 0), Enum.Material.Wood, if i % 3 == 0 then JAVA.Bamboo else JAVA.BambooGreen)
+		local leaf = createPart(model, name .. "_Daun" .. i, Vector3.new(4.5, 2.2, 4.5), CFrame.new(topP - lean * 2) * CFrame.Angles(0, a, 0.2), Enum.Material.LeafyGrass, Color3.fromRGB(104, 150, 58), false)
+		leaf.Shape = Enum.PartType.Ball
+		leaf.CanQuery = false
+	end
+	return model
+end
+
+local function buildJavaneseWorld(parent: Instance, config: any)
+	local folder = Instance.new("Folder")
+	folder.Name = "JawaKuno"
+	folder.Parent = parent
+	local pos = config.POSITIONS
+
+	-- Rumah joglo on the old cathedral terrace, pendopo by the lake
+	buildJoglo(folder, "RumahJoglo", pos.Cathedral.X, pos.Cathedral.Z, -math.pi / 2, config, 1.15)
+	buildJoglo(folder, "PendopoTelaga", pos.LakesidePavilion.X, pos.LakesidePavilion.Z, math.pi, config, 0.9)
+
+	-- Candi on the highland where the Greek ruins stood
+	buildCandi(folder, "CandiArgo", pos.Ruins.X, pos.Ruins.Z, 0, config)
+
+	-- Village farm on the windmill knoll: lumbung + gubug
+	buildLumbung(folder, "LumbungPadi", pos.Windmill.X + 1, pos.Windmill.Z - 1, 0.2, config)
+	buildGubug(folder, "GubugTegal", -229, 64, -0.3, config)
+
+	-- Gubugs at the lake beach, the highland lookout and the old watchtower
+	buildGubug(folder, "GubugTelaga", 124, 162, math.pi / 2, config)
+	buildGubug(folder, "GubugPandang", pos.RuinsWatchtower.X, pos.RuinsWatchtower.Z, math.pi, config)
+
+	-- Sawah in the meadow east of the spawn trail
+	buildSawah(folder, "Sawah", 46, 118, 4, 3, config)
+	buildGubug(folder, "GubugSawah", 82, 132, -math.pi / 2, config)
+
+	-- Coconut palms around the lake shore
+	local lake = pos.LakeCenter
+	for i = 1, 18 do
+		local a = (i / 18) * math.pi * 2
+		local kx = lake.X + math.cos(a) * pos.LakeRadiusX * 1.17
+		local kz = lake.Z + math.sin(a) * pos.LakeRadiusZ * 1.17
+		local clear = (Vector2.new(kx, kz) - Vector2.new(pos.LakesideDock.X + 10, pos.LakesideDock.Z)).Magnitude > 26
+			and (Vector2.new(kx, kz) - Vector2.new(pos.LakesidePavilion.X, pos.LakesidePavilion.Z)).Magnitude > 22
+			and (Vector2.new(kx, kz) - Vector2.new(128, 165)).Magnitude > 14
+			and TerrainBuilder.getCoastDistance(kx, kz, config) > 70
+		if clear and TerrainBuilder.getSurfaceY(kx, kz, config) > pos.WaterLevel + 0.8 then
+			buildKelapa(folder, "PohonKelapa" .. i, kx, kz, a + math.pi, config)
+		end
+	end
+
+	-- Bamboo groves
+	for i, p in ipairs({ Vector2.new(-95, 125), Vector2.new(-160, 15), Vector2.new(62, -62), Vector2.new(205, -205), Vector2.new(-300, 105), Vector2.new(335, 245), Vector2.new(-60, -150) }) do
+		buildBambu(folder, "RumpunBambu" .. i, p.X, p.Y, config, 700 + i)
+	end
+	return folder
+end
+
 local function buildDecorProps(parent: Instance, config: any)
 	local folder = Instance.new("Folder")
 	folder.Name = "DecorProps"
@@ -2471,7 +2740,7 @@ local function buildDecorProps(parent: Instance, config: any)
 	buildCrate(folder, "FarmCrateDoor", -243, 76, -0.34, config)
 
 	-- B. Highland vista rest stop -------------------------------------------
-	buildShelter(folder, "VistaShelter", 50, -306, 0.06, config)
+	buildGubug(folder, "VistaGubug", 50, -306, 0.06, config)
 	-- faces south over the island like the rest of the vista stop (it faced the north edge)
 	buildTreeSwing(interactive, "VistaSwing", 26, -296, math.pi + 0.04, config)
 	buildBirdhouse(folder, "VistaBirdhouse", 18, -308, 0.5, config)
@@ -2480,9 +2749,6 @@ local function buildDecorProps(parent: Instance, config: any)
 	buildPlanter(folder, "VistaPlanter", 54, -316, 0.2, config)
 
 	-- C. Lakeside beach lounge ----------------------------------------------
-	buildParasol(folder, "BeachParasol", 126, 163, 0.2, config)
-	buildLounger(folder, "BeachLoungerA", 119, 160, math.pi / 2, config)
-	buildLounger(folder, "BeachLoungerB", 132, 159, math.rad(102), config)
 	buildBeachBlanket(folder, "BeachBlanket", 121, 172, 0.12, config)
 	buildDecorBench(folder, "BeachBench", 139, 171, -math.pi / 2, config)
 	buildLanternPost(folder, "BeachLantern", 143, 163, math.rad(-30), config, true)
@@ -2555,15 +2821,15 @@ function Structures.build(worldFolder: Instance, config: any)
 	structFolder.Name = "Structures"
 	structFolder.Parent = worldFolder
 
-	buildWindmill(structFolder, config)
+	-- Ancient Javanese setting: windmill, cathedral, Greek ruins and the
+	-- Chinese pavilion are no longer built (see buildJavaneseWorld).
 	buildSpawnShrine(structFolder, config)
 	buildWoodenBridge(structFolder, config)
 	buildLakesideStructures(structFolder, config)
-	buildAncientRuins(structFolder, config)
 	-- Floating sky islands and the ring of distant mountain wedges were removed
 	-- on owner request (they stood in the sea / hung in the sky out of place).
 	buildWhiteDwarfSun(structFolder, config)
-	buildCathedral(structFolder, config)
+	buildJavaneseWorld(structFolder, config)
 	buildDecorProps(structFolder, config)
 	removeCoveredPathStones(worldFolder, structFolder)
 end

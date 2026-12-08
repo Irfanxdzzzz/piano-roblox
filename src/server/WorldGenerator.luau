@@ -71,7 +71,10 @@ function WorldGenerator.generate(): (number, number, number)
 		spawnLoc.Parent = Workspace
 	end
 
-	local spawnPos = Config.POSITIONS.SpawnHill + Vector3.new(0, 0.6, 0)
+	-- The plaza may have been raised to meet the real ground (TerrainBuilder)
+	local hill = Config.POSITIONS.SpawnHill
+	local plazaY = Config.RUNTIME.SpawnPlazaY or hill.Y
+	local spawnPos = Vector3.new(hill.X, plazaY + 0.6, hill.Z)
 	local spawnTarget = Config.POSITIONS.Bridge -- Look toward the central valley & bridge
 	spawnLoc.CFrame = CFrame.lookAt(spawnPos, Vector3.new(spawnTarget.X, spawnPos.Y, spawnTarget.Z))
 	spawnLoc.Size = Vector3.new(14, 1, 14)

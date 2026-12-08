@@ -54,41 +54,14 @@ ring.Color = Color3.fromRGB(214, 170, 92) -- brass
 ring.Transparency = 0.15
 ring.Parent = button
 
--- inner ornament ring
-local inner = Instance.new("Frame")
-inner.AnchorPoint = Vector2.new(0.5, 0.5)
-inner.Position = UDim2.fromScale(0.5, 0.5)
-inner.Size = UDim2.fromScale(0.78, 0.78)
-inner.BackgroundTransparency = 1
-inner.Parent = button
-Instance.new("UICorner", inner).CornerRadius = UDim.new(1, 0)
-local innerStroke = Instance.new("UIStroke")
-innerStroke.Thickness = 1
-innerStroke.Color = Color3.fromRGB(214, 170, 92)
-innerStroke.Transparency = 0.55
-innerStroke.Parent = inner
-
-local icon = Instance.new("TextLabel")
-icon.BackgroundTransparency = 1
-icon.AnchorPoint = Vector2.new(0.5, 0.5)
-icon.Position = UDim2.fromScale(0.5, 0.4)
-icon.Size = UDim2.fromScale(0.6, 0.38)
-icon.Font = Enum.Font.GothamBlack
-icon.Text = "»"
-icon.TextScaled = true
-icon.TextColor3 = Color3.fromRGB(255, 232, 190)
-icon.Parent = button
-
-local label = Instance.new("TextLabel")
-label.BackgroundTransparency = 1
-label.AnchorPoint = Vector2.new(0.5, 0.5)
-label.Position = UDim2.fromScale(0.5, 0.72)
-label.Size = UDim2.fromScale(0.62, 0.2)
-label.Font = Enum.Font.GothamBold
-label.Text = "LARI"
-label.TextScaled = true
-label.TextColor3 = Color3.fromRGB(255, 232, 190)
-label.Parent = button
+local Icons = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Icons"))
+local iconBox = Instance.new("Frame")
+iconBox.BackgroundTransparency = 1
+iconBox.AnchorPoint = Vector2.new(0.5, 0.5)
+iconBox.Position = UDim2.fromScale(0.5, 0.5)
+iconBox.Size = UDim2.fromScale(0.62, 0.62)
+iconBox.Parent = button
+local runner = Icons.runner(iconBox, Color3.fromRGB(255, 236, 204))
 
 local scale = Instance.new("UIScale")
 scale.Parent = button
@@ -115,6 +88,7 @@ local function refresh()
 		then ColorSequence.new(Color3.fromRGB(232, 150, 62), Color3.fromRGB(150, 76, 30))
 		else ColorSequence.new(Color3.fromRGB(70, 52, 34), Color3.fromRGB(24, 18, 12))
 	ring.Color = if on then Color3.fromRGB(255, 220, 140) else Color3.fromRGB(214, 170, 92)
+	Icons.recolor(runner, if on then Color3.fromRGB(40, 24, 10) else Color3.fromRGB(255, 236, 204))
 	if humanoid then
 		TweenService:Create(humanoid, TweenInfo.new(0.25), { WalkSpeed = if on then SPRINT_SPEED else WALK_SPEED }):Play()
 	end

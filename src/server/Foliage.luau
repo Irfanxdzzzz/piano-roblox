@@ -67,6 +67,20 @@ local function createCylinder(
 	return cylinder
 end
 
+local function createWedge(parent: Instance, name: string, size: Vector3, cf: CFrame, material: Enum.Material, color: Color3): WedgePart
+	local w = Instance.new("WedgePart")
+	w.Name = name
+	w.Size = size
+	w.CFrame = cf
+	w.Material = material
+	w.Color = color
+	w.Anchored = true
+	w.CanCollide = false
+	w.CanTouch = false
+	w.Parent = parent
+	return w
+end
+
 local function createSphere(
 	parent: Instance,
 	name: string,
@@ -750,32 +764,16 @@ local function buildGrassTuft(parent: Instance, pos: Vector3, palettes: any, rng
 	local tuftScale = rng:NextNumber(0.85, 1.25)
 	local tuftColors = { palettes.GrassDeep, palettes.GrassLush, palettes.GrassSunlit }
 
-	-- 4 organic stylized angled blades radiating outward
-	local bladeConfigs = {
-		{ angle = 0, tilt = 0.14, height = 2.1, width = 0.28, length = 0.8 },
-		{ angle = math.rad(105), tilt = 0.22, height = 1.7, width = 0.26, length = 0.75 },
-		{ angle = math.rad(220), tilt = 0.26, height = 1.85, width = 0.26, length = 0.75 },
-		{ angle = math.rad(315), tilt = 0.18, height = 1.45, width = 0.24, length = 0.65 },
-	}
-
-	for idx, b in ipairs(bladeConfigs) do
-		local bladeYaw = baseYaw + b.angle + rng:NextNumber(-0.1, 0.1)
-		local bladeH = b.height * tuftScale
-		local bladeW = b.width * tuftScale
-		local bladeL = b.length * tuftScale
-		local bladeCF = CFrame.new(pos.X, pos.Y + bladeH * 0.45, pos.Z)
-			* CFrame.Angles(0, bladeYaw, 0)
-			* CFrame.Angles(b.tilt + rng:NextNumber(-0.04, 0.04), 0, 0)
-
-		local blade = createPart(
-			tuftFolder,
-			"Blade_" .. idx,
-			Vector3.new(bladeW, bladeH, bladeL),
-			bladeCF,
-			Enum.Material.Grass,
-					jitterColor(tuftColors[(idx % #tuftColors) + 1], rng, 0.035),
-			false
-		)
+	-- 9 thin blades of varying height, bent outward, darker at the root
+	for idx = 1, 9 do
+		local a = baseYaw + idx * 2.39996
+		local bladeH = rng:NextNumber(1.1, 2.4) * tuftScale
+		local bend = rng:NextNumber(0.12, 0.45)
+		local off = Vector3.new(math.cos(a), 0, math.sin(a)) * rng:NextNumber(0, 0.35)
+		local bladeCF = CFrame.new(pos + off) * CFrame.Angles(0, a, 0) * CFrame.Angles(bend, 0, 0) * CFrame.new(0, bladeH * 0.5 - 0.15, 0)
+		local col = tuftColors[(idx % #tuftColors) + 1]
+		if idx % 4 == 0 then col = Color3.fromRGB(176, 170, 84) end -- dry sunlit blade
+		local blade = createWedge(tuftFolder, "Blade_" .. idx, Vector3.new(0.06, bladeH, 0.14 * tuftScale), bladeCF, Enum.Material.Grass, jitterColor(col, rng, 0.03))
 		blade.CanQuery = false
 		blade.CastShadow = false
 	end
@@ -884,28 +882,29 @@ local function buildFlowerPatch(
 			blossomColor = if rng:NextNumber(0, 1) > 0.5 then palettes.FlowerAsterCoral else palettes.FlowerAsterLilac
 		end
 
-		-- Stem
-		createCylinder(
-			patchFolder,
-			"Stem",
-			1.2,
-			0.2,
-			CFrame.new(fx, fy + 0.6, fz) * CFrame.Angles(0, 0, math.rad(90)),
-			Enum.Material.Grass,
-			palettes.GrassDeep,
-			false
-		)
-
-		-- Blossom head
-		local blossom = createSphere(
-			patchFolder,
-			"Blossom",
-			rng:NextNumber(0.65, 1.05),
-			CFrame.new(fx, fy + 1.25, fz),
-			Enum.Material.SmoothPlastic,
-			blossomColor
-		)
-		blossom.CastShadow = false
+		-- Stem (slight lean), two leaves and a real flower head: petals around
+		-- a contrasting centre, tilted toward the sun.
+		local h = rng:NextNumber(0.9, 1.6)
+		local tilt = CFrame.Angles(rng:NextNumber(-0.25, 0.25), rng:NextNumber(0, 6.28), rng:NextNumber(-0.25, 0.25))
+		local baseCF = CFrame.new(fx, fy - 0.15, fz) * tilt
+		local stem = createPart(patchFolder, "Stem", Vector3.new(0.08, h, 0.08), baseCF * CFrame.new(0, h / 2, 0), Enum.Material.Grass, Color3.fromRGB(70, 112, 44), false)
+		stem.CanQuery = false
+		stem.CastShadow = false
+		for _, side in ipairs({ -1, 1 }) do
+			local leaf = createPart(patchFolder, "Leaf", Vector3.new(0.5, 0.04, 0.18), baseCF * CFrame.new(side * 0.22, h * 0.35, 0) * CFrame.Angles(0, 0, side * 0.5), Enum.Material.Grass, Color3.fromRGB(84, 128, 50), false)
+			leaf.CanQuery = false
+			leaf.CastShadow = false
+		end
+		local headCF = baseCF * CFrame.new(0, h, 0) * CFrame.Angles(math.rad(-25), 0, 0)
+		local petals = if patchType == "Dandelion" then 10 else 6
+		local pr = rng:NextNumber(0.22, 0.34)
+		for k = 0, petals - 1 do
+			local petal = createPart(patchFolder, "Petal", Vector3.new(pr * 0.7, 0.04, pr * 1.3), headCF * CFrame.Angles(0, k * (math.pi * 2 / petals), 0) * CFrame.new(0, 0, -pr * 0.75) * CFrame.Angles(math.rad(12), 0, 0), Enum.Material.SmoothPlastic, jitterColor(blossomColor, rng, 0.03), false)
+			petal.CanQuery = false
+			petal.CastShadow = false
+		end
+		local core = createSphere(patchFolder, "Centre", pr * 0.7, headCF * CFrame.new(0, 0.04, 0), Enum.Material.SmoothPlastic, if patchType == "Dandelion" then Color3.fromRGB(230, 170, 40) else Color3.fromRGB(240, 196, 70))
+		core.CastShadow = false
 	end
 end
 
@@ -1091,6 +1090,188 @@ local function isHeroLocation(config: any, pos: Vector3): boolean
 end
 
 --------------------------------------------------------------------------------
+-- CINEMATIC FOLIAGE (v2)
+-- Trees are built like a real tree is shaped: a tapered, slightly curving
+-- trunk with root flare, a recursive branch structure (trunk -> limbs ->
+-- twigs), and a canopy of many small overlapping leaf clumps hung on the
+-- twig tips. Clumps are shaded by position: dark and dense inside/below,
+-- warm and sunlit on the top and the sun side (west), so the crown reads as a
+-- volume instead of a flat green ball. Bushes, flowers and grass follow the
+-- same idea (petals, leaves, many thin blades).
+--------------------------------------------------------------------------------
+local SUN_DIR = Vector3.new(-0.84, 0.18, -0.5).Unit
+
+local SPECIES_LOOK = {
+	Oak = { H = 18, Trunk = 1.9, Spread = 0.95, Limbs = 5, Clumps = 5, ClumpR = 2.3, CrownY = 0.55,
+		Bark = Color3.fromRGB(92, 70, 52), Dark = Color3.fromRGB(46, 78, 38), Mid = Color3.fromRGB(78, 122, 52), Lit = Color3.fromRGB(150, 168, 70) },
+	Birch = { H = 20, Trunk = 1.2, Spread = 0.7, Limbs = 5, Clumps = 4, ClumpR = 1.9, CrownY = 0.6,
+		Bark = Color3.fromRGB(214, 206, 190), Dark = Color3.fromRGB(150, 110, 44), Mid = Color3.fromRGB(206, 150, 60), Lit = Color3.fromRGB(246, 198, 92) },
+	Pine = { H = 24, Trunk = 1.5, Spread = 0.42, Limbs = 9, Clumps = 3, ClumpR = 1.9, CrownY = 0.25,
+		Bark = Color3.fromRGB(86, 60, 44), Dark = Color3.fromRGB(26, 54, 36), Mid = Color3.fromRGB(42, 84, 50), Lit = Color3.fromRGB(96, 130, 60) },
+	Willow = { H = 15, Trunk = 2.0, Spread = 1.1, Limbs = 6, Clumps = 6, ClumpR = 2.0, CrownY = 0.6,
+		Bark = Color3.fromRGB(98, 80, 58), Dark = Color3.fromRGB(78, 98, 44), Mid = Color3.fromRGB(128, 150, 62), Lit = Color3.fromRGB(196, 190, 86) },
+}
+
+local function limb(parent: Instance, a: Vector3, b: Vector3, d0: number, color: Color3, collide: boolean)
+	local len = (b - a).Magnitude
+	if len < 0.05 then return end
+	local p = Instance.new("Part")
+	p.Name = "Wood"
+	p.Shape = Enum.PartType.Cylinder
+	p.Size = Vector3.new(len + d0 * 0.3, d0, d0)
+	p.CFrame = CFrame.lookAt((a + b) / 2, b) * CFrame.Angles(0, math.rad(90), 0)
+	p.Material = Enum.Material.Wood
+	p.Color = color
+	p.Anchored = true
+	p.CanCollide = collide
+	p.CanQuery = collide
+	p.CanTouch = false
+	p.CastShadow = true
+	p.Parent = parent
+end
+
+local function leafClump(parent: Instance, pos: Vector3, r: number, look: any, centre: Vector3, crownR: number, rng: Random)
+	-- shading: height in crown + facing the sun + distance from crown centre
+	local rel = pos - centre
+	local outward = if rel.Magnitude > 0 then math.clamp(rel.Magnitude / crownR, 0, 1) else 0
+	local up = math.clamp(rel.Y / crownR * 0.5 + 0.5, 0, 1)
+	local sun = math.clamp((rel.Unit:Dot(SUN_DIR) + 1) * 0.5, 0, 1)
+	local light = math.clamp(outward * 0.35 + up * 0.4 + sun * 0.35 - 0.1, 0, 1)
+	local col = if light < 0.5 then look.Dark:Lerp(look.Mid, light * 2) else look.Mid:Lerp(look.Lit, (light - 0.5) * 2)
+	col = jitterColor(col, rng, 0.025)
+
+	-- each clump = 2 irregular overlapping lobes (not one perfect sphere)
+	for k = 1, 2 do
+		local lobe = Instance.new("Part")
+		lobe.Name = "Leaves"
+		lobe.Shape = Enum.PartType.Ball
+		local s = r * (if k == 1 then 2 else 1.4) * rng:NextNumber(0.85, 1.1)
+		lobe.Size = Vector3.new(s * rng:NextNumber(1.0, 1.25), s * rng:NextNumber(0.65, 0.85), s * rng:NextNumber(1.0, 1.25))
+		local off = if k == 1 then Vector3.zero else Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(-0.4, 0.5), rng:NextNumber(-1, 1)) * r * 0.7
+		lobe.CFrame = CFrame.new(pos + off) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, 6.28), rng:NextNumber(-0.3, 0.3))
+		lobe.Material = LEAF_MATERIAL
+		lobe.Color = if k == 1 then col else shadeColor(col, -0.03)
+		lobe.Anchored = true
+		lobe.CanCollide = false
+		lobe.CanQuery = false
+		lobe.CanTouch = false
+		lobe.CastShadow = true
+		lobe.Parent = parent
+	end
+end
+
+local function buildCinematicTree(parent: Instance, pos: Vector3, scale: number, yaw: number, isHero: boolean, species: string, rng: Random)
+	local look = SPECIES_LOOK[species] or SPECIES_LOOK.Oak
+	local model = Instance.new("Model")
+	model.Name = (if isHero then "Hero" else "") .. species .. "Tree"
+	model.Parent = parent
+
+	local H = look.H * scale * rng:NextNumber(0.9, 1.1)
+	local D = look.Trunk * scale
+	local bark = jitterColor(look.Bark, rng, 0.03)
+	local barkDark = shadeColor(bark, -0.08)
+
+	-- root flare
+	for i = 1, 4 do
+		local a = yaw + i * (math.pi / 2) + rng:NextNumber(-0.3, 0.3)
+		local tip = pos + Vector3.new(math.cos(a) * D * 1.2, -0.3, math.sin(a) * D * 1.2)
+		limb(model, pos + Vector3.new(0, D * 0.9, 0), tip, D * 0.45, barkDark, false)
+	end
+
+	-- trunk: 4 tapered, gently curving segments
+	local lean = Vector3.new(rng:NextNumber(-1, 1), 0, rng:NextNumber(-1, 1)) * 0.06
+	local trunkTop = H * (if species == "Pine" then 0.98 else 0.55)
+	local p = pos - Vector3.new(0, 0.6, 0)
+	local segs = 4
+	local trunkPts = { p }
+	for i = 1, segs do
+		local t = i / segs
+		local bend = Vector3.new(math.sin(t * 2.1 + yaw), 0, math.cos(t * 1.7 + yaw)) * 0.35 * scale
+		local q = pos + Vector3.new(0, trunkTop * t, 0) + lean * trunkTop * t + bend * t
+		limb(model, p, q, D * (1 - t * 0.55), bark, i <= 2)
+		p = q
+		table.insert(trunkPts, q)
+	end
+
+	local crownCentre = pos + Vector3.new(0, H * look.CrownY + H * 0.15, 0)
+	local crownR = H * 0.32 * look.Spread + 2
+
+	-- limbs -> twigs -> leaf clumps
+	for i = 1, look.Limbs do
+		local t: number
+		if species == "Pine" then
+			t = 0.22 + (i - 1) / look.Limbs * 0.72
+		else
+			t = 0.42 + rng:NextNumber(0, 0.5)
+		end
+		local seg = math.clamp(math.floor(t * segs) + 1, 1, segs)
+		local base = trunkPts[seg]:Lerp(trunkPts[seg + 1], (t * segs) % 1)
+		local heading = yaw + i * 2.39996 + rng:NextNumber(-0.3, 0.3)
+		local rise = if species == "Pine" then rng:NextNumber(-0.25, 0.05) elseif species == "Willow" then rng:NextNumber(0.15, 0.45) else rng:NextNumber(0.35, 0.8)
+		local reach = H * look.Spread * (if species == "Pine" then (1 - t) * 0.55 + 0.08 else rng:NextNumber(0.26, 0.38))
+		local dir = Vector3.new(math.cos(heading), rise, math.sin(heading)).Unit
+		local tip = base + dir * reach
+		limb(model, base, tip, D * 0.38 * (if species == "Pine" then 0.6 else 1), bark, false)
+
+		-- 2-3 twigs per limb
+		local twigCount = if species == "Pine" then 2 else 3
+		for j = 1, twigCount do
+			local tw = tip:Lerp(base, rng:NextNumber(0, 0.4))
+			local th = heading + rng:NextNumber(-0.9, 0.9)
+			local tdir = Vector3.new(math.cos(th), rng:NextNumber(0.1, 0.7) + (if species == "Willow" then -0.5 else 0), math.sin(th)).Unit
+			local ttip = tw + tdir * reach * rng:NextNumber(0.3, 0.5)
+			limb(model, tw, ttip, D * 0.16, barkDark, false)
+			for _ = 1, look.Clumps // 2 + 1 do
+				local cp = ttip + Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(-0.4, 0.8), rng:NextNumber(-1, 1)) * look.ClumpR * scale * 0.7
+				if species == "Willow" then cp -= Vector3.new(0, rng:NextNumber(0.5, 2.5) * scale, 0) end
+				leafClump(model, cp, look.ClumpR * scale * rng:NextNumber(0.8, 1.15), look, crownCentre, crownR, rng)
+			end
+		end
+	end
+
+	-- crown fill so the canopy has no see-through holes in the middle
+	local fill = if species == "Pine" then 0 else 5
+	for _ = 1, fill do
+		local cp = crownCentre + Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(-0.5, 0.6), rng:NextNumber(-1, 1)) * crownR * 0.5
+		leafClump(model, cp, look.ClumpR * scale * 1.3, look, crownCentre, crownR, rng)
+	end
+	if species == "Pine" then
+		-- pointed leader at the top
+		for k = 0, 3 do
+			leafClump(model, trunkPts[#trunkPts] + Vector3.new(0, k * 1.4 * scale - 2.5 * scale, 0), look.ClumpR * scale * (1.1 - k * 0.22), look, crownCentre, crownR, rng)
+		end
+	end
+	return model
+end
+
+-- Bush: low dome of many small leaf clumps, darker at the base.
+local function buildCinematicBush(parent: Instance, pos: Vector3, scale: number, rng: Random)
+	local model = Instance.new("Model")
+	model.Name = "Bush"
+	model.Parent = parent
+	local look = {
+		Dark = Color3.fromRGB(44, 74, 36), Mid = Color3.fromRGB(80, 120, 50), Lit = Color3.fromRGB(148, 166, 70),
+	}
+	local centre = pos + Vector3.new(0, 1.2 * scale, 0)
+	for _ = 1, 7 do
+		local a = rng:NextNumber(0, math.pi * 2)
+		local rr = math.sqrt(rng:NextNumber(0, 1)) * 1.6 * scale
+		local cp = pos + Vector3.new(math.cos(a) * rr, rng:NextNumber(0.5, 1.6) * scale, math.sin(a) * rr)
+		leafClump(model, cp, 0.95 * scale * rng:NextNumber(0.8, 1.2), look, centre, 2.2 * scale, rng)
+	end
+	-- a few small berries / blossoms on some bushes
+	if rng:NextNumber(0, 1) > 0.6 then
+		local tint = if rng:NextNumber(0, 1) > 0.5 then Color3.fromRGB(226, 96, 120) else Color3.fromRGB(250, 236, 220)
+		for _ = 1, 8 do
+			local a = rng:NextNumber(0, math.pi * 2)
+			local b = createSphere(model, "Bloom", 0.32, CFrame.new(centre + Vector3.new(math.cos(a) * 1.6 * scale, rng:NextNumber(-0.2, 0.9) * scale, math.sin(a) * 1.6 * scale)), Enum.Material.SmoothPlastic, tint)
+			b.CastShadow = false
+		end
+	end
+	return model
+end
+
+--------------------------------------------------------------------------------
 -- TREE / BUSH CLEARANCE AGAINST BUILDINGS
 -- The baked trees (Workspace.Trees) were placed with point-radius exclusions
 -- only, so several stood inside landmarks (one inside the cathedral plinth,
@@ -1152,6 +1333,20 @@ local function describeTree(model: Model): TreeInfo?
 	end
 	local collider = model:FindFirstChild("TrunkCollider")
 	local trunk = model:FindFirstChild("Trunk_Base")
+	if not bark and not trunk then
+		-- cinematic tree: base = lowest trunk point (pivot is unreliable)
+		local cf, size = model:GetBoundingBox()
+		local base0 = Vector3.new(cf.Position.X, cf.Position.Y - size.Y * 0.5, cf.Position.Z)
+		local firstWood: BasePart? = nil
+		for _, c in ipairs(model:GetChildren()) do
+			if c:IsA("BasePart") and c.Name == "Wood" and c.CanCollide then firstWood = c break end
+		end
+		if firstWood then base0 = Vector3.new(firstWood.Position.X, base0.Y + 0.6, firstWood.Position.Z) end
+		return {
+			Base = base0, TrunkWidth = 1.6, TrunkHeight = size.Y * 0.4,
+			CanopyCF = cf + Vector3.new(0, size.Y * 0.2, 0), CanopySize = size * Vector3.new(0.55, 0.45, 0.55),
+		}
+	end
 
 	local base: Vector3
 	local trunkWidth: number
@@ -1459,16 +1654,9 @@ function Foliage.build(worldFolder: Instance, config: any, rng: Random)
 
 	-- Instantiate the fallback trees only when nothing is baked in the file
 	local blockerParams = buildBlockerParams(worldFolder)
-	for _, t in ipairs(treePlacements) do
-		if t.Type == "Oak" then
-			buildOakTree(treesFolder, t.Pos, t.Scale, t.Yaw, t.IsHero, palettes, rng)
-		elseif t.Type == "Birch" then
-			buildBirchTree(treesFolder, t.Pos, t.Scale, t.Yaw, t.IsHero, palettes, rng)
-		elseif t.Type == "Pine" then
-			buildPineTree(treesFolder, t.Pos, t.Scale, t.Yaw, t.IsHero, palettes, rng)
-		elseif t.Type == "Willow" then
-			buildWillowTree(treesFolder, t.Pos, t.Scale, t.Yaw, t.IsHero, palettes, rng)
-		end
+	for i, t in ipairs(treePlacements) do
+		buildCinematicTree(treesFolder, t.Pos, t.Scale, t.Yaw, t.IsHero, t.Type, rng)
+		if i % 20 == 0 then task.wait() end
 	end
 
 	-- Keep every tree (baked or generated) out of buildings, props and stairs
@@ -1497,7 +1685,7 @@ function Foliage.build(worldFolder: Instance, config: any, rng: Random)
 			-- on the real surface, and never inside a building or prop
 			local gy = TerrainBuilder.getSurfaceY(bx, bz, config) - 0.4
 			if #workspace:GetPartBoundsInBox(CFrame.new(bx, gy + 1.8, bz), Vector3.new(5, 3.6, 5), blockerParams) == 0 then
-				buildBush(bushesFolder, Vector3.new(bx, gy, bz), rng:NextNumber(0.8, 1.3), palettes, rng)
+				buildCinematicBush(bushesFolder, Vector3.new(bx, gy, bz), rng:NextNumber(0.8, 1.3), rng)
 			end
 		end
 	end

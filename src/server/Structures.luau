@@ -2739,6 +2739,291 @@ local function buildJavaneseWorld(parent: Instance, config: any)
 	return folder
 end
 
+--------------------------------------------------------------------------------
+-- 15. GRAND PIANO STAGE (full 88 keys, A0 - C8)
+-- Concert grand on a carved andesite stage beside the joglo, the pianist
+-- facing west into the sunset. Built like a real grand:
+--   * piano-black gloss case following a true grand outline (straight bass
+--     side, S-curved bentside, round tail) with the lid propped open on the
+--     treble side, golden cast-iron plate, spruce soundboard and strings
+--   * 52 ivory + 36 ebony keys in the real 2-3 layout (layout rewritten
+--     from the Papiano keyboard model), key slip, cheek blocks, fallboard,
+--     music desk, three tapered legs with brass casters, lyre + 3 pedals
+--   * an upholstered bench whose seat opens the on-screen 88-key keyboard
+-- Every key is a playable part (ClickDetector + Note attribute) driven by
+-- Main.server.luau; the sound comes from PianoNotes.resolve.
+--------------------------------------------------------------------------------
+local PianoNotesModule = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("PianoNotes"))
+
+local GLOSS = Color3.fromRGB(14, 14, 16)
+local IVORY = Color3.fromRGB(246, 240, 226)
+local EBONY = Color3.fromRGB(20, 18, 18)
+local BRASS = Color3.fromRGB(206, 164, 78)
+local PLATE = Color3.fromRGB(176, 136, 60)
+local SPRUCE = Color3.fromRGB(214, 176, 118)
+local STRING = Color3.fromRGB(200, 196, 188)
+
+local function gloss(p: BasePart): BasePart
+	p.Reflectance = 0.14
+	return p
+end
+
+local function buildGrandPiano(parent: Instance, origin: CFrame)
+	local piano = Instance.new("Model")
+	piano.Name = "GrandPiano"
+	piano.Parent = parent
+	local function at(x: number, y: number, z: number): CFrame
+		return origin * CFrame.new(x, y, z)
+	end
+
+	local KW = 0.42 -- white key pitch
+	local KEYS_W = PianoNotesModule.WhiteCount * KW
+	local W = KEYS_W + 2.0 -- case width incl. cheek blocks
+	local L = 29 -- case length
+	local RIM_BOTTOM, RIM_TOP = 2.3, 4.35
+
+	-- outline of the case (x across, z from the keyboard toward the tail)
+	local function bentX(t: number): number
+		return W / 2 - (W - 8) * (0.5 - 0.5 * math.cos(math.pi * t))
+	end
+	local outline: { Vector2 } = { Vector2.new(W / 2, 0), Vector2.new(W / 2, 6) }
+	for i = 1, 16 do
+		local t = i / 16
+		table.insert(outline, Vector2.new(bentX(t), 6 + t * (L - 10)))
+	end
+	local tc = Vector2.new(-W / 2 + 4, L - 4)
+	for i = 1, 10 do
+		local a = (i / 10) * math.pi
+		table.insert(outline, tc + Vector2.new(math.cos(a) * 4, math.sin(a) * 4))
+	end
+	table.insert(outline, Vector2.new(-W / 2, 0))
+	-- Mirror: the long straight side (bass) must be on the pianist's left.
+	-- The pianist faces local +Z, so their left is local +X.
+	for i, v in ipairs(outline) do
+		outline[i] = Vector2.new(-v.X, v.Y)
+	end
+
+	-- z of the case's far edge at a given x (round tail on the bass side,
+	-- S-curved bentside on the treble side)
+	local function backZ(xm: number): number
+		local x = -xm
+		if x <= -W / 2 + 8 then
+			return L - 4 + math.sqrt(math.max(0, 16 - (x - tc.X) ^ 2))
+		end
+		local u = math.clamp(1 - 2 * (W / 2 - x) / (W - 8), -1, 1)
+		return 6 + (math.acos(u) / math.pi) * (L - 10)
+	end
+
+	-- rim
+	for i = 1, #outline - 1 do
+		local a, b = outline[i], outline[i + 1]
+		local seg = (b - a).Magnitude
+		if seg > 0.01 then
+			local mid = (a + b) / 2
+			local look = CFrame.lookAt(Vector3.new(mid.X, 0, mid.Y), Vector3.new(b.X, 0, b.Y))
+			gloss(createPart(piano, "Rim", Vector3.new(0.45, RIM_TOP - RIM_BOTTOM, seg + 0.12), origin * look * CFrame.new(0, (RIM_TOP + RIM_BOTTOM) / 2, 0), Enum.Material.SmoothPlastic, GLOSS))
+			-- thin brass moulding along the bottom edge
+			createPart(piano, "RimMoulding", Vector3.new(0.5, 0.12, seg + 0.12), origin * look * CFrame.new(0, RIM_BOTTOM + 0.06, 0), Enum.Material.Metal, BRASS, false)
+		end
+	end
+	-- case bottom (closes the underside)
+	for x = -W / 2 + 0.5, W / 2 - 0.5, 1.0 do
+		local z1 = backZ(x) - 0.2
+		gloss(createPart(piano, "Bottom", Vector3.new(1.02, 0.3, z1), at(x, RIM_BOTTOM + 0.15, z1 / 2), Enum.Material.SmoothPlastic, GLOSS))
+	end
+
+	-- soundboard, plate, strings
+	for x = -W / 2 + 0.5, W / 2 - 0.5, 1.0 do
+		local z1 = backZ(x) - 0.35
+		createPart(piano, "Soundboard", Vector3.new(1.02, 0.12, z1 - 3.6), at(x, 3.35, 3.6 + (z1 - 3.6) / 2), Enum.Material.Wood, SPRUCE, false)
+	end
+	createPart(piano, "PlateFront", Vector3.new(W - 0.9, 0.3, 2.6), at(0, 3.75, 2.2), Enum.Material.Metal, PLATE, false)
+	for i, xs in ipairs({ -0.36, -0.1, 0.12, 0.3 }) do
+		local x0 = -xs * W
+		local z1 = backZ(x0) - 1.2
+		createPart(piano, "PlateStrut" .. i, Vector3.new(0.5, 0.26, z1 - 3.4), at(x0, 3.72, 3.4 + (z1 - 3.4) / 2), Enum.Material.Metal, PLATE, false)
+	end
+	for x = -W / 2 + 0.9, W / 2 - 0.9, 0.32 do
+		local z1 = backZ(x) - 0.9
+		if z1 > 5 then
+			local s = createPart(piano, "String", Vector3.new(0.04, 0.04, z1 - 3.3), at(x, 3.62, 3.3 + (z1 - 3.3) / 2), Enum.Material.Metal, STRING, false)
+			s.CastShadow = false
+			s.CanQuery = false
+		end
+	end
+	-- tuning pins row
+	for x = -W / 2 + 1, W / 2 - 1, 0.6 do
+		local pin = createPart(piano, "TuningPin", Vector3.new(0.1, 0.25, 0.1), at(x, 3.98, 1.6), Enum.Material.Metal, STRING, false)
+		pin.CastShadow = false
+		pin.CanQuery = false
+	end
+
+	-- lid: same outline, hinged on the bass side, propped at 34 degrees
+	local lidAngle = math.rad(34)
+	local hinge = origin * CFrame.new(W / 2, RIM_TOP + 0.05, 0) * CFrame.Angles(0, 0, -lidAngle)
+	for x = -W / 2 + 0.5, W / 2 - 0.5, 1.0 do
+		local z0, z1 = 3.0, backZ(x)
+		gloss(createPart(piano, "Lid", Vector3.new(1.02, 0.18, z1 - z0), hinge * CFrame.new(x - W / 2, 0, z0 + (z1 - z0) / 2), Enum.Material.SmoothPlastic, GLOSS))
+	end
+	-- lid prop stick
+	local propX = -(W / 2 - 3.5) -- treble side, where the lid opens
+	local propZ = 13
+	local lidPoint = (hinge * CFrame.new(propX - W / 2 + 1.2, -0.1, propZ)).Position
+	local basePoint = at(propX + 0.6, RIM_TOP, propZ).Position
+	createPart(piano, "LidProp", Vector3.new(0.18, 0.18, (lidPoint - basePoint).Magnitude), CFrame.lookAt((lidPoint + basePoint) / 2, lidPoint), Enum.Material.SmoothPlastic, GLOSS, false)
+	-- front flap (fixed part of the lid over the action) + music desk
+	gloss(createPart(piano, "LidFront", Vector3.new(W, 0.18, 2.6), at(0, RIM_TOP + 0.09, 1.6), Enum.Material.SmoothPlastic, GLOSS))
+	gloss(createPart(piano, "MusicDesk", Vector3.new(9.5, 2.4, 0.16), at(0, RIM_TOP + 1.3, 1.5) * CFrame.Angles(math.rad(-14), 0, 0), Enum.Material.SmoothPlastic, GLOSS))
+	createPart(piano, "MusicDeskLedge", Vector3.new(9.5, 0.14, 0.4), at(0, RIM_TOP + 0.24, 1.25), Enum.Material.Metal, BRASS, false)
+
+	-- keybed, key slip, cheek blocks, fallboard
+	gloss(createPart(piano, "Keybed", Vector3.new(W, 0.35, 3.9), at(0, 2.375, -1.25), Enum.Material.SmoothPlastic, GLOSS))
+	gloss(createPart(piano, "KeySlip", Vector3.new(KEYS_W + 0.1, 0.42, 0.14), at(0, 2.62, -3.27), Enum.Material.SmoothPlastic, GLOSS))
+	for _, side in ipairs({ -1, 1 }) do
+		gloss(createPart(piano, "CheekBlock", Vector3.new(0.95, 1.1, 3.9), at(side * (KEYS_W / 2 + 0.5), 2.95, -1.25), Enum.Material.SmoothPlastic, GLOSS))
+	end
+	gloss(createPart(piano, "Fallboard", Vector3.new(KEYS_W + 0.1, 1.05, 0.16), at(0, 3.55, 0.55) * CFrame.Angles(math.rad(-12), 0, 0), Enum.Material.SmoothPlastic, GLOSS))
+	createPart(piano, "Nameplate", Vector3.new(2.4, 0.16, 0.04), at(0, 3.45, 0.44) * CFrame.Angles(math.rad(-12), 0, 0), Enum.Material.Metal, BRASS, false)
+	-- felt strip behind the keys
+	createPart(piano, "KeyFelt", Vector3.new(KEYS_W, 0.12, 0.25), at(0, 2.97, 0.33), Enum.Material.Fabric, Color3.fromRGB(128, 30, 36), false)
+
+	-- the 88 keys
+	local keyFolder = Instance.new("Folder")
+	keyFolder.Name = "Keys"
+	keyFolder.Parent = piano
+	local left = -KEYS_W / 2
+	for _, key in ipairs(PianoNotesModule.Keys) do
+		local part: BasePart
+		if key.Black then
+			local x = -(left + key.WhiteIndex * KW + key.Shift * KW) -- low notes on the left
+			part = gloss(createPart(keyFolder, "PlayableKey_" .. key.Name, Vector3.new(0.25, 0.4, 1.95), at(x, 3.08, -0.6), Enum.Material.SmoothPlastic, EBONY))
+		else
+			local x = -(left + (key.WhiteIndex - 0.5) * KW)
+			part = createPart(keyFolder, "PlayableKey_" .. key.Name, Vector3.new(KW - 0.035, 0.33, 3.35), at(x, 2.715, -1.35), Enum.Material.SmoothPlastic, IVORY)
+		end
+		part:SetAttribute("Note", key.Name)
+		part.CanQuery = true
+		local click = Instance.new("ClickDetector")
+		click.MaxActivationDistance = 28
+		click.Parent = part
+	end
+
+	-- legs with brass casters
+	local legSpots = { Vector2.new(W / 2 - 1.4, 2.6), Vector2.new(-W / 2 + 1.4, 2.6), Vector2.new(W / 2 - 5.2, L - 5.5) }
+	for i, p in ipairs(legSpots) do
+		gloss(createPart(piano, "LegTop" .. i, Vector3.new(1.35, 0.5, 1.35), at(p.X, RIM_BOTTOM - 0.25, p.Y), Enum.Material.SmoothPlastic, GLOSS))
+		gloss(createCylinder(piano, "Leg" .. i, 1.6, 1.0, at(p.X, 1.2, p.Y) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.SmoothPlastic, GLOSS))
+		createCylinder(piano, "LegCuff" .. i, 0.3, 0.82, at(p.X, 0.3, p.Y) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Metal, BRASS)
+		local wheel = createPart(piano, "Caster" .. i, Vector3.new(0.4, 0.4, 0.4), at(p.X, 0.0, p.Y), Enum.Material.Metal, BRASS)
+		wheel.Shape = Enum.PartType.Ball
+	end
+	-- lyre with three pedals
+	local lz = 3.0
+	for _, sx in ipairs({ -0.55, 0.55 }) do
+		gloss(createPart(piano, "LyreBar", Vector3.new(0.18, 1.6, 0.3), at(sx, 1.45, lz), Enum.Material.SmoothPlastic, GLOSS))
+	end
+	gloss(createPart(piano, "LyreBox", Vector3.new(2.0, 0.55, 0.8), at(0, 0.45, lz), Enum.Material.SmoothPlastic, GLOSS))
+	for i, px in ipairs({ -0.55, 0, 0.55 }) do
+		createPart(piano, "Pedal" .. i, Vector3.new(0.24, 0.08, 0.8), at(px, 0.42, lz - 0.75), Enum.Material.Metal, BRASS)
+	end
+
+	-- bench (seat opens the on-screen keyboard)
+	local benchZ = -6.0
+	gloss(createPart(piano, "BenchBase", Vector3.new(4.8, 0.45, 1.8), at(0, 1.45, benchZ), Enum.Material.SmoothPlastic, GLOSS))
+	for _, sx in ipairs({ -2.1, 2.1 }) do
+		for _, sz in ipairs({ -0.7, 0.7 }) do
+			gloss(createPart(piano, "BenchLeg", Vector3.new(0.3, 1.3, 0.3), at(sx, 0.62, benchZ + sz), Enum.Material.SmoothPlastic, GLOSS))
+		end
+	end
+	local seat = Instance.new("Seat")
+	seat.Name = "PianoBench_Seat"
+	seat.Size = Vector3.new(4.6, 0.4, 1.7)
+	seat.CFrame = at(0, 1.88, benchZ) * CFrame.Angles(0, math.pi, 0) -- sitter faces the keys
+	seat.Material = Enum.Material.Fabric
+	seat.Color = Color3.fromRGB(42, 30, 26)
+	seat.Anchored = true
+	seat.TopSurface = Enum.SurfaceType.Smooth
+	seat.Parent = piano
+	seat:SetAttribute("SeatingType", "PianoBench")
+
+	-- shared voice pool used by the server
+	local pool = Instance.new("Folder")
+	pool.Name = "NoteSoundPool"
+	pool.Parent = piano
+	local emitter = createPart(piano, "SoundEmitter", Vector3.new(1, 1, 1), at(0, 3.8, 10), Enum.Material.SmoothPlastic, GLOSS, false)
+	emitter.Transparency = 1
+	emitter.CanQuery = false
+	for i = 1, 24 do
+		local s = Instance.new("Sound")
+		s.Name = "Voice" .. i
+		s.RollOffMode = Enum.RollOffMode.InverseTapered
+		s.RollOffMinDistance = 18
+		s.RollOffMaxDistance = 160
+		s.Parent = emitter
+		local ref = Instance.new("ObjectValue")
+		ref.Name = "Voice" .. i
+		ref.Value = s
+		ref.Parent = pool
+	end
+	local reverb = Instance.new("ReverbSoundEffect")
+	reverb.DecayTime = 2.2
+	reverb.Density = 0.9
+	reverb.WetLevel = -8
+	reverb.Parent = emitter
+	return piano
+end
+
+local function buildPianoStage(parent: Instance, config: any)
+	local stage = Instance.new("Model")
+	stage.Name = "PianoStage"
+	stage.Parent = parent
+	local cath = config.POSITIONS.Cathedral
+	local sx, sz = cath.X, cath.Z - 33
+	local radius = 20
+	local g = footGroundY(sx, sz, radius * 0.7, radius * 0.7, config)
+	local hi = -math.huge
+	local lo = math.huge
+	for k = 0, 11 do
+		local a = k / 12 * math.pi * 2
+		local y = rayGroundY(sx + math.cos(a) * radius, sz + math.sin(a) * radius, config)
+		hi = math.max(hi, y)
+		lo = math.min(lo, y)
+	end
+	local top = math.max(g, hi) + 1.2
+	local depth = top - (lo - 1.5)
+	-- cut any terrain that would poke through the stage
+	workspace.Terrain:FillBlock(CFrame.new(sx, top + 6, sz), Vector3.new(radius * 2 + 4, 12, radius * 2 + 4), Enum.Material.Air)
+
+	createCylinder(stage, "Undak", depth - 0.8, (radius + 1.8) * 2, CFrame.new(sx, top - 0.8 - (depth - 0.8) / 2, sz) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Slate, JAVA.AndesiteDark)
+	createCylinder(stage, "Panggung", depth, radius * 2, CFrame.new(sx, top - depth / 2, sz) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Slate, JAVA.Andesite)
+	createCylinder(stage, "Lis", 0.35, radius * 2 + 0.3, CFrame.new(sx, top - 0.55, sz) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Brick, Color3.fromRGB(150, 72, 50))
+	createCylinder(stage, "Lantai", 0.06, radius * 2 - 3, CFrame.new(sx, top + 0.03, sz) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Wood, Color3.fromRGB(120, 82, 52))
+
+	-- stone lanterns (dian) around the rim, leaving the west view open
+	for k = 0, 5 do
+		local a = math.rad(70 + k * 44)
+		local lx, lz = sx + math.cos(a) * (radius - 1.6), sz + math.sin(a) * (radius - 1.6)
+		local f = CFrame.new(lx, top, lz)
+		createPart(stage, "DianAlas", Vector3.new(1.6, 0.6, 1.6), f * CFrame.new(0, 0.3, 0), Enum.Material.Slate, JAVA.AndesiteDark)
+		createPart(stage, "DianTiang", Vector3.new(0.8, 2.6, 0.8), f * CFrame.new(0, 1.9, 0), Enum.Material.Slate, JAVA.Andesite)
+		local glow = createPart(stage, "DianApi", Vector3.new(1.0, 0.9, 1.0), f * CFrame.new(0, 3.65, 0), Enum.Material.Neon, JAVA.Brass, false)
+		glow.Color = Color3.fromRGB(255, 196, 120)
+		local light = Instance.new("PointLight")
+		light.Color = Color3.fromRGB(255, 188, 110)
+		light.Brightness = 1.4
+		light.Range = 16
+		light.Parent = glow
+		createPart(stage, "DianAtap", Vector3.new(1.7, 0.5, 1.7), f * CFrame.new(0, 4.35, 0), Enum.Material.Slate, JAVA.AndesiteDark)
+	end
+
+	-- pianist faces west (into the sunset); piano body extends away from them
+	local yaw = -math.pi / 2
+	local forward = Vector3.new(-1, 0, 0)
+	local originPos = Vector3.new(sx, top + 0.06, sz) - forward * 11
+	buildGrandPiano(stage, CFrame.new(originPos) * CFrame.Angles(0, yaw, 0))
+	return stage
+end
+
 local function buildDecorProps(parent: Instance, config: any)
 	local folder = Instance.new("Folder")
 	folder.Name = "DecorProps"
@@ -2750,6 +3035,9 @@ local function buildDecorProps(parent: Instance, config: any)
 		interactive.Name = "InteractiveLandmarks"
 		interactive.Parent = parent
 	end
+
+	-- Grand piano stage (built before props so they keep clear of it)
+	buildPianoStage(interactive, config)
 
 	-- Props must stand on the terrain, never on a prop grounded before them
 	-- (a stacked hay bale would otherwise raycast the bale below it).

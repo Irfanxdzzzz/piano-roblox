@@ -162,7 +162,7 @@ local gui = new("ScreenGui", { Name = "MusicPlayer", ResetOnSpawn = false, Displ
 
 -- Top-centre bar: title + compact controls, expands downward for seek & volume
 local bar = new("Frame", {
-	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.fromOffset(300, 44),
+	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.fromOffset(230, 44),
 	BackgroundColor3 = BG, BackgroundTransparency = 0.18, ClipsDescendants = true,
 }, gui)
 round(bar, 14)
@@ -183,10 +183,11 @@ for i = 1, 3 do
 	eqBars[i] = b
 end
 
-local title = label(bar, { Position = UDim2.fromOffset(40, 6), Size = UDim2.new(1, -150, 0, 16), FontFace = FONT_BOLD, TextSize = 13 })
-local artist = label(bar, { Position = UDim2.fromOffset(40, 22), Size = UDim2.new(1, -150, 0, 14), TextSize = 11, TextColor3 = MUTED })
+local title = label(bar, { Position = UDim2.fromOffset(40, 6), Size = UDim2.new(1, -118, 0, 16), FontFace = FONT_BOLD, TextSize = 13 })
+local artist = label(bar, { Position = UDim2.fromOffset(40, 22), Size = UDim2.new(1, -118, 0, 14), TextSize = 11, TextColor3 = MUTED })
 
-local controls = new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 4), Size = UDim2.fromOffset(106, 36), BackgroundTransparency = 1 }, bar)
+local controls = new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 4), Size = UDim2.fromOffset(72, 36), BackgroundTransparency = 1 }, bar)
+new("UISizeConstraint", { MaxSize = Vector2.new(106, 36) }, controls)
 new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 2) }, controls)
 local playBtn = iconButton(controls, 32, true)
 playBtn.LayoutOrder = 1
@@ -213,11 +214,12 @@ local prevBtn = iconButton(row, 32, false)
 prevBtn.Position = UDim2.fromOffset(0, 2)
 local repeatBtn = iconButton(row, 32, false)
 repeatBtn.Position = UDim2.fromOffset(34, 2)
+repeatBtn.Visible = false
 local muteBtn = iconButton(row, 32, false)
-muteBtn.Position = UDim2.fromOffset(74, 2)
+muteBtn.Position = UDim2.fromOffset(40, 2)
 setIcon(prevBtn, function(p, c) return Icons.skip(p, c, true) end, TEXT)
 
-local volHit = new("TextButton", { Position = UDim2.fromOffset(112, 0), Size = UDim2.new(1, -150, 1, 0), BackgroundTransparency = 1, Text = "", AutoButtonColor = false }, row)
+local volHit = new("TextButton", { Position = UDim2.fromOffset(82, 0), Size = UDim2.new(1, -120, 1, 0), BackgroundTransparency = 1, Text = "", AutoButtonColor = false }, row)
 local volRail = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = SURFACE, BorderSizePixel = 0 }, volHit)
 round(volRail, 2)
 local volFill = new("Frame", { Size = UDim2.fromScale(volume, 1), BackgroundColor3 = ACCENT, BorderSizePixel = 0 }, volRail)
@@ -252,8 +254,10 @@ local function load(i: number)
 	refresh()
 end
 
+local lastShown = true
 local function setPlaying(on: boolean)
 	playing = on
+	lastShown = on
 	if not GENERATED then
 		if on then
 			if sound.TimePosition > 0 then sound:Resume() else sound:Play() end
@@ -264,8 +268,32 @@ local function setPlaying(on: boolean)
 	refresh()
 end
 
+sound.Looped = #tracks == 1
 sound.Ended:Connect(function()
-	if repeatOne or #tracks == 1 then load(index) else load(index + 1) end
+	if not sound.Looped then load(index + 1) end
+end)
+
+-- Watchdog: the icon always matches what is really heard. If the track
+-- stopped by itself while we think it is playing, restart it; if Roblox
+-- paused it (e.g. audio interruption), show the play icon.
+local stalled = 0
+RunService.Heartbeat:Connect(function(dt)
+	if GENERATED then return end
+	if playing and not sound.IsPlaying and sound.IsLoaded then
+		stalled += dt
+		if stalled > 0.6 then
+			stalled = 0
+			sound.TimePosition = 0
+			sound:Play()
+		end
+	else
+		stalled = 0
+	end
+	local audible = playing and (sound.IsPlaying or not sound.IsLoaded)
+	if audible ~= lastShown then
+		lastShown = audible
+		setIcon(playBtn, if audible then Icons.pause else Icons.play, BG)
+	end
 end)
 
 playBtn.Activated:Connect(function() setPlaying(not playing) end)
@@ -316,7 +344,7 @@ local open = false
 local SLOW = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 moreBtn.Activated:Connect(function()
 	open = not open
-	TweenService:Create(bar, SLOW, { Size = UDim2.fromOffset(300, if open then 148 else 44) }):Play()
+	TweenService:Create(bar, SLOW, { Size = UDim2.fromOffset(if open then 300 else 230, if open then 148 else 44) }):Play()
 	TweenService:Create(miniRail, SLOW, { BackgroundTransparency = if open then 1 else 0 }):Play()
 	TweenService:Create(miniFill, SLOW, { BackgroundTransparency = if open then 1 else 0 }):Play()
 	local box = moreBtn:FindFirstChild("IconBox")

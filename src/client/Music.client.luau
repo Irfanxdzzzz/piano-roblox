@@ -1,7 +1,7 @@
 --!strict
 --[[
 	Music.client.luau — compact music player
-	Collapsed: a small pill (top-right) showing the current title.
+	Collapsed: a slim bar (top-centre) showing the current title.
 	Expanded: title/artist, seekable progress bar, prev / play / next,
 	repeat toggle, draggable volume slider with mute. Settings are kept per
 	player for the session. With no tracks in Config.MUSIC.Tracks it plays the
@@ -20,11 +20,11 @@ local player = Players.LocalPlayer
 local settings = Config.MUSIC or { Tracks = {}, Volume = 0.35 }
 
 -- palette: one accent, everything else neutral
-local BG = Color3.fromRGB(20, 18, 16)
-local SURFACE = Color3.fromRGB(34, 31, 28)
-local TEXT = Color3.fromRGB(240, 234, 224)
-local MUTED = Color3.fromRGB(150, 142, 132)
-local ACCENT = Color3.fromRGB(222, 170, 92)
+local BG = Color3.fromRGB(18, 16, 14)
+local SURFACE = Color3.fromRGB(58, 52, 46)
+local TEXT = Color3.fromRGB(244, 238, 228)
+local MUTED = Color3.fromRGB(156, 146, 134)
+local ACCENT = Color3.fromRGB(232, 172, 90)
 local FAST = TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 
 -- audio ---------------------------------------------------------------------
@@ -107,7 +107,11 @@ if GENERATED then
 	end)
 end
 
--- UI helpers ------------------------------------------------------------------
+-- UI ---------------------------------------------------------------------------
+local Icons = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Icons"))
+local FONT = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Medium)
+local FONT_BOLD = Font.new("rbxasset://fonts/families/GothamSSm.json", Enum.FontWeight.Bold)
+
 local function new(class: string, props: { [string]: any }, parent: Instance?): any
 	local inst = Instance.new(class)
 	for k, v in pairs(props) do (inst :: any)[k] = v end
@@ -117,107 +121,124 @@ end
 local function round(inst: Instance, r: number)
 	new("UICorner", { CornerRadius = UDim.new(0, r) }, inst)
 end
-local function text(parent: Instance, props: { [string]: any }): TextLabel
-	local base = { BackgroundTransparency = 1, Font = Enum.Font.Gotham, TextColor3 = TEXT, TextSize = 14, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }
+local function label(parent: Instance, props: { [string]: any }): TextLabel
+	local base = { BackgroundTransparency = 1, FontFace = FONT, TextColor3 = TEXT, TextSize = 13, TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd }
 	for k, v in pairs(props) do base[k] = v end
 	return new("TextLabel", base, parent)
 end
-local function iconButton(parent: Instance, glyph: string, size: number, filled: boolean): TextButton
-	local b = new("TextButton", {
-		Size = UDim2.fromOffset(size, size), AutoButtonColor = false, Text = glyph,
-		Font = Enum.Font.GothamBold, TextSize = math.floor(size * 0.42),
-		TextColor3 = if filled then BG else TEXT,
-		BackgroundColor3 = if filled then ACCENT else SURFACE,
-		BackgroundTransparency = if filled then 0 else 1,
-	}, parent)
-	round(b, size)
+local function pressable(b: GuiButton)
 	local sc = new("UIScale", {}, b)
-	b.MouseButton1Down:Connect(function() TweenService:Create(sc, FAST, { Scale = 0.9 }):Play() end)
+	b.MouseButton1Down:Connect(function() TweenService:Create(sc, FAST, { Scale = 0.88 }):Play() end)
 	b.MouseButton1Up:Connect(function() TweenService:Create(sc, FAST, { Scale = 1 }):Play() end)
 	b.MouseLeave:Connect(function() TweenService:Create(sc, FAST, { Scale = 1 }):Play() end)
+end
+local function iconButton(parent: Instance, size: number, filled: boolean): TextButton
+	local b = new("TextButton", {
+		Size = UDim2.fromOffset(size, size), AutoButtonColor = false, Text = "",
+		BackgroundColor3 = if filled then TEXT else SURFACE, BackgroundTransparency = if filled then 0 else 1,
+	}, parent)
+	round(b, size)
+	pressable(b)
 	return b
+end
+local function setIcon(b: Instance, build: (Instance, Color3) -> Instance, color: Color3)
+	for _, c in ipairs(b:GetChildren()) do
+		if c:IsA("Frame") and string.sub(c.Name, 1, 4) == "Icon" then c:Destroy() end
+	end
+	local inner = new("Frame", { Name = "IconBox", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(0.62, 0.62) }, nil)
+	inner.Name = "IconBox"
+	for _, c in ipairs(b:GetChildren()) do
+		if c.Name == "IconBox" then c:Destroy() end
+	end
+	inner.Parent = b
+	build(inner, color)
 end
 local function fmt(t: number): string
 	t = math.max(0, math.floor(t))
 	return string.format("%d:%02d", t // 60, t % 60)
 end
 
-local gui = new("ScreenGui", { Name = "MusicPlayer", ResetOnSpawn = false, DisplayOrder = 6, ZIndexBehavior = Enum.ZIndexBehavior.Sibling }, player:WaitForChild("PlayerGui"))
+local gui = new("ScreenGui", { Name = "MusicPlayer", ResetOnSpawn = false, DisplayOrder = 6, ScreenInsets = Enum.ScreenInsets.TopbarSafeInsets }, player:WaitForChild("PlayerGui"))
 
--- collapsed pill
-local pill = new("TextButton", {
-	AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 12), Size = UDim2.fromOffset(150, 36),
-	BackgroundColor3 = BG, BackgroundTransparency = 0.12, AutoButtonColor = false, Text = "",
+-- Top-centre bar: title + compact controls, expands downward for seek & volume
+local bar = new("Frame", {
+	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.fromOffset(300, 44),
+	BackgroundColor3 = BG, BackgroundTransparency = 0.18, ClipsDescendants = true,
 }, gui)
-round(pill, 18)
-new("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Transparency = 0.9, Thickness = 1 }, pill)
-local pillDot = new("Frame", { Size = UDim2.fromOffset(8, 8), Position = UDim2.fromOffset(14, 14), BackgroundColor3 = ACCENT }, pill)
-round(pillDot, 4)
-local pillText = text(pill, { Position = UDim2.fromOffset(30, 0), Size = UDim2.new(1, -40, 1, 0), TextSize = 13, Font = Enum.Font.GothamMedium })
+round(bar, 14)
+new("UIStroke", { Color = Color3.new(1, 1, 1), Transparency = 0.88, Thickness = 1 }, bar)
 
--- expanded card
-local card = new("Frame", {
-	AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 56), Size = UDim2.fromOffset(270, 196),
-	BackgroundColor3 = BG, BackgroundTransparency = 0.06, Visible = false,
-}, gui)
-round(card, 16)
-new("UIStroke", { Color = Color3.fromRGB(255, 255, 255), Transparency = 0.9, Thickness = 1 }, card)
-new("UIPadding", { PaddingLeft = UDim.new(0, 16), PaddingRight = UDim.new(0, 16), PaddingTop = UDim.new(0, 14), PaddingBottom = UDim.new(0, 14) }, card)
-local cardScale = new("UIScale", { Scale = 0.96 }, card)
+-- thin live progress line along the bottom edge of the collapsed bar
+local miniRail = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 14, 0, 43), Size = UDim2.new(1, -28, 0, 2), BackgroundColor3 = SURFACE, BorderSizePixel = 0 }, bar)
+round(miniRail, 1)
+local miniFill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = ACCENT, BorderSizePixel = 0 }, miniRail)
+round(miniFill, 1)
 
-local title = text(card, { Size = UDim2.new(1, -30, 0, 18), Font = Enum.Font.GothamBold, TextSize = 15 })
-local artist = text(card, { Position = UDim2.fromOffset(0, 20), Size = UDim2.new(1, -30, 0, 14), TextSize = 12, TextColor3 = MUTED })
-local close = iconButton(card, "×", 26, false)
-close.AnchorPoint = Vector2.new(1, 0)
-close.Position = UDim2.new(1, 6, 0, -4)
-close.TextColor3 = MUTED
+-- equaliser bars (animated while playing)
+local eq = new("Frame", { Position = UDim2.fromOffset(14, 13), Size = UDim2.fromOffset(16, 16), BackgroundTransparency = 1 }, bar)
+local eqBars = {}
+for i = 1, 3 do
+	local b = new("Frame", { AnchorPoint = Vector2.new(0, 1), Position = UDim2.new((i - 1) * 0.37, 0, 1, 0), Size = UDim2.new(0, 3, 0.5, 0), BackgroundColor3 = ACCENT, BorderSizePixel = 0 }, eq)
+	round(b, 1)
+	eqBars[i] = b
+end
 
--- progress
-local track = new("TextButton", { Position = UDim2.fromOffset(0, 50), Size = UDim2.new(1, 0, 0, 16), BackgroundTransparency = 1, Text = "", AutoButtonColor = false }, card)
-local rail = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = SURFACE }, track)
+local title = label(bar, { Position = UDim2.fromOffset(40, 6), Size = UDim2.new(1, -150, 0, 16), FontFace = FONT_BOLD, TextSize = 13 })
+local artist = label(bar, { Position = UDim2.fromOffset(40, 22), Size = UDim2.new(1, -150, 0, 14), TextSize = 11, TextColor3 = MUTED })
+
+local controls = new("Frame", { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -8, 0, 4), Size = UDim2.fromOffset(106, 36), BackgroundTransparency = 1 }, bar)
+new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Right, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 2) }, controls)
+local playBtn = iconButton(controls, 32, true)
+playBtn.LayoutOrder = 1
+local nextBtn = iconButton(controls, 32, false)
+nextBtn.LayoutOrder = 2
+local moreBtn = iconButton(controls, 32, false)
+moreBtn.LayoutOrder = 3
+setIcon(nextBtn, function(p, c) return Icons.skip(p, c, false) end, TEXT)
+setIcon(moreBtn, Icons.chevronDown, MUTED)
+
+-- expanded section
+local panel = new("Frame", { Position = UDim2.fromOffset(14, 52), Size = UDim2.new(1, -28, 0, 92), BackgroundTransparency = 1 }, bar)
+
+local seekHit = new("TextButton", { Size = UDim2.new(1, 0, 0, 18), BackgroundTransparency = 1, Text = "", AutoButtonColor = false }, panel)
+local rail = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = SURFACE, BorderSizePixel = 0 }, seekHit)
 round(rail, 2)
-local fill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = TEXT }, rail)
+local fill = new("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = TEXT, BorderSizePixel = 0 }, rail)
 round(fill, 2)
-local elapsed = text(card, { Position = UDim2.fromOffset(0, 68), Size = UDim2.fromOffset(60, 12), TextSize = 11, TextColor3 = MUTED, Font = Enum.Font.GothamMedium })
-local total = text(card, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 68), Size = UDim2.fromOffset(60, 12), TextSize = 11, TextColor3 = MUTED, TextXAlignment = Enum.TextXAlignment.Right, Font = Enum.Font.GothamMedium })
+local elapsed = label(panel, { Position = UDim2.fromOffset(0, 20), Size = UDim2.fromOffset(60, 12), TextSize = 10, TextColor3 = MUTED })
+local total = label(panel, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 20), Size = UDim2.fromOffset(60, 12), TextSize = 10, TextColor3 = MUTED, TextXAlignment = Enum.TextXAlignment.Right })
 
--- transport
-local row = new("Frame", { Position = UDim2.fromOffset(0, 88), Size = UDim2.new(1, 0, 0, 48), BackgroundTransparency = 1 }, card)
-new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center, VerticalAlignment = Enum.VerticalAlignment.Center, Padding = UDim.new(0, 14) }, row)
-local repeatBtn = iconButton(row, "↻", 32, false)
-local prevBtn = iconButton(row, "⏮", 38, false)
-local playBtn = iconButton(row, "❚❚", 48, true)
-local nextBtn = iconButton(row, "⏭", 38, false)
-local muteBtn = iconButton(row, "♪", 32, false)
+local row = new("Frame", { Position = UDim2.fromOffset(0, 44), Size = UDim2.new(1, 0, 0, 36), BackgroundTransparency = 1 }, panel)
+local prevBtn = iconButton(row, 32, false)
+prevBtn.Position = UDim2.fromOffset(0, 2)
+local repeatBtn = iconButton(row, 32, false)
+repeatBtn.Position = UDim2.fromOffset(34, 2)
+local muteBtn = iconButton(row, 32, false)
+muteBtn.Position = UDim2.fromOffset(74, 2)
+setIcon(prevBtn, function(p, c) return Icons.skip(p, c, true) end, TEXT)
 
--- volume
-local volRow = new("Frame", { Position = UDim2.fromOffset(0, 148), Size = UDim2.new(1, 0, 0, 20), BackgroundTransparency = 1 }, card)
-text(volRow, { Size = UDim2.fromOffset(34, 20), Text = "VOL", TextSize = 11, TextColor3 = MUTED, Font = Enum.Font.GothamBold })
-local volHit = new("TextButton", { Position = UDim2.fromOffset(40, 0), Size = UDim2.new(1, -78, 1, 0), BackgroundTransparency = 1, Text = "", AutoButtonColor = false }, volRow)
-local volRail = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = SURFACE }, volHit)
+local volHit = new("TextButton", { Position = UDim2.fromOffset(112, 0), Size = UDim2.new(1, -150, 1, 0), BackgroundTransparency = 1, Text = "", AutoButtonColor = false }, row)
+local volRail = new("Frame", { AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.fromScale(0, 0.5), Size = UDim2.new(1, 0, 0, 4), BackgroundColor3 = SURFACE, BorderSizePixel = 0 }, volHit)
 round(volRail, 2)
-local volFill = new("Frame", { Size = UDim2.fromScale(volume, 1), BackgroundColor3 = ACCENT }, volRail)
+local volFill = new("Frame", { Size = UDim2.fromScale(volume, 1), BackgroundColor3 = ACCENT, BorderSizePixel = 0 }, volRail)
 round(volFill, 2)
-local knob = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(volume, 0.5), Size = UDim2.fromOffset(14, 14), BackgroundColor3 = TEXT }, volRail)
-round(knob, 7)
-local volPct = text(volRow, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Size = UDim2.fromOffset(32, 20), TextSize = 11, TextColor3 = MUTED, TextXAlignment = Enum.TextXAlignment.Right, Font = Enum.Font.GothamMedium })
+local knob = new("Frame", { AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(volume, 0.5), Size = UDim2.fromOffset(12, 12), BackgroundColor3 = TEXT, BorderSizePixel = 0 }, volRail)
+round(knob, 6)
+local volPct = label(row, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, 0, 0, 0), Size = UDim2.fromOffset(32, 36), TextSize = 11, TextColor3 = MUTED, TextXAlignment = Enum.TextXAlignment.Right })
 
 -- state -> UI ----------------------------------------------------------------
 local function refresh()
 	local t = tracks[index]
 	title.Text = t.Title
 	artist.Text = if t.Artist ~= "" then t.Artist else " "
-	pillText.Text = (if playing then "" else "Jeda · ") .. t.Title
-	playBtn.Text = if playing then "❚❚" else "▶"
-	repeatBtn.TextColor3 = if repeatOne then ACCENT else MUTED
-	muteBtn.Text = if muted or volume == 0 then "×" else "♪"
-	muteBtn.TextColor3 = if muted then ACCENT else TEXT
-	volPct.Text = string.format("%d%%", math.floor(volume * 100 + 0.5))
+	setIcon(playBtn, if playing then Icons.pause else Icons.play, BG)
+	setIcon(repeatBtn, Icons.repeatLoop, if repeatOne then ACCENT else MUTED)
+	setIcon(muteBtn, function(p, c) return Icons.volume(p, c, muted or volume == 0) end, if muted then ACCENT else TEXT)
+	volPct.Text = string.format("%d", math.floor(volume * 100 + 0.5))
 	volFill.Size = UDim2.fromScale(volume, 1)
 	knob.Position = UDim2.fromScale(volume, 0.5)
-	prevBtn.TextTransparency = if #tracks > 1 then 0 else 0.6
-	nextBtn.TextTransparency = if #tracks > 1 then 0 else 0.6
-	TweenService:Create(pillDot, FAST, { BackgroundTransparency = if playing then 0 else 0.7 }):Play()
+	nextBtn.Visible = #tracks > 1
+	prevBtn.BackgroundTransparency = 1
 end
 
 local function load(i: number)
@@ -234,14 +255,17 @@ end
 local function setPlaying(on: boolean)
 	playing = on
 	if not GENERATED then
-		if on then sound:Resume() else sound:Pause() end
-		if on and not sound.IsPlaying then sound:Play() end
+		if on then
+			if sound.TimePosition > 0 then sound:Resume() else sound:Play() end
+		else
+			sound:Pause()
+		end
 	end
 	refresh()
 end
 
 sound.Ended:Connect(function()
-	if repeatOne then load(index) else load(index + 1) end
+	if repeatOne or #tracks == 1 then load(index) else load(index + 1) end
 end)
 
 playBtn.Activated:Connect(function() setPlaying(not playing) end)
@@ -252,18 +276,16 @@ end)
 repeatBtn.Activated:Connect(function() repeatOne = not repeatOne refresh() end)
 muteBtn.Activated:Connect(function() muted = not muted applyVolume() refresh() end)
 
--- dragging (volume + seek) works with touch and mouse
+-- dragging (volume + seek), touch and mouse
 local dragging: string? = nil
 local function setFromX(kind: string, x: number)
 	if kind == "vol" then
-		local a = math.clamp((x - volRail.AbsolutePosition.X) / volRail.AbsoluteSize.X, 0, 1)
-		volume = a
+		volume = math.clamp((x - volRail.AbsolutePosition.X) / volRail.AbsoluteSize.X, 0, 1)
 		muted = false
 		applyVolume()
 		refresh()
 	elseif kind == "seek" and not GENERATED and sound.TimeLength > 0 then
-		local a = math.clamp((x - rail.AbsolutePosition.X) / rail.AbsoluteSize.X, 0, 1)
-		sound.TimePosition = a * sound.TimeLength
+		sound.TimePosition = math.clamp((x - rail.AbsolutePosition.X) / rail.AbsoluteSize.X, 0, 1) * sound.TimeLength
 	end
 end
 local function beginDrag(kind: string, target: GuiObject)
@@ -271,12 +293,12 @@ local function beginDrag(kind: string, target: GuiObject)
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = kind
 			setFromX(kind, input.Position.X)
-			if kind == "vol" then TweenService:Create(knob, FAST, { Size = UDim2.fromOffset(18, 18) }):Play() end
+			if kind == "vol" then TweenService:Create(knob, FAST, { Size = UDim2.fromOffset(16, 16) }):Play() end
 		end
 	end)
 end
 beginDrag("vol", volHit)
-beginDrag("seek", track)
+beginDrag("seek", seekHit)
 UserInputService.InputChanged:Connect(function(input)
 	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 		setFromX(dragging, input.Position.X)
@@ -284,44 +306,43 @@ UserInputService.InputChanged:Connect(function(input)
 end)
 UserInputService.InputEnded:Connect(function(input)
 	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-		if dragging == "vol" then TweenService:Create(knob, FAST, { Size = UDim2.fromOffset(14, 14) }):Play() end
+		if dragging == "vol" then TweenService:Create(knob, FAST, { Size = UDim2.fromOffset(12, 12) }):Play() end
 		dragging = nil
 	end
 end)
 
--- open / close
+-- expand / collapse
 local open = false
-local function setOpen(on: boolean)
-	open = on
-	if on then
-		card.Visible = true
-		cardScale.Scale = 0.96
-		card.BackgroundTransparency = 0.4
-		TweenService:Create(cardScale, FAST, { Scale = 1 }):Play()
-		TweenService:Create(card, FAST, { BackgroundTransparency = 0.06 }):Play()
-	else
-		local tw = TweenService:Create(cardScale, FAST, { Scale = 0.96 })
-		tw:Play()
-		tw.Completed:Once(function() if not open then card.Visible = false end end)
-	end
-end
-pill.Activated:Connect(function() setOpen(not open) end)
-close.Activated:Connect(function() setOpen(false) end)
+local SLOW = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
+moreBtn.Activated:Connect(function()
+	open = not open
+	TweenService:Create(bar, SLOW, { Size = UDim2.fromOffset(300, if open then 148 else 44) }):Play()
+	TweenService:Create(miniRail, SLOW, { BackgroundTransparency = if open then 1 else 0 }):Play()
+	TweenService:Create(miniFill, SLOW, { BackgroundTransparency = if open then 1 else 0 }):Play()
+	local box = moreBtn:FindFirstChild("IconBox")
+	if box then TweenService:Create(box, SLOW, { Rotation = if open then 180 else 0 }):Play() end
+end)
 
--- progress ticker
+-- ticker: progress + equaliser
 RunService.RenderStepped:Connect(function()
-	if not open then return end
+	local now = os.clock()
+	for i, b in ipairs(eqBars) do
+		local hgt = if playing then 0.3 + 0.7 * math.abs(math.sin(now * (3 + i * 1.3) + i)) else 0.25
+		b.Size = UDim2.new(0, 3, hgt, 0)
+	end
+	local a = 0
 	if GENERATED then
-		fill.Size = UDim2.fromScale(1, 1)
-		fill.BackgroundTransparency = 0.7
+		a = 1
 		elapsed.Text = "LIVE"
 		total.Text = ""
 	else
 		local len = sound.TimeLength
-		fill.Size = UDim2.fromScale(if len > 0 then sound.TimePosition / len else 0, 1)
+		a = if len > 0 then sound.TimePosition / len else 0
 		elapsed.Text = fmt(sound.TimePosition)
 		total.Text = if len > 0 then fmt(len) else "--:--"
 	end
+	fill.Size = UDim2.fromScale(a, 1)
+	miniFill.Size = UDim2.fromScale(a, 1)
 end)
 
 load(1)

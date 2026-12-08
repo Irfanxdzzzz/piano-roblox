@@ -443,7 +443,7 @@ local function buildWoodenBridge(parent: Instance, config: any)
 		createPart(
 			bridgeModel,
 			"DeckPlank_" .. i,
-			Vector3.new(bridgeWidth, plankThickness, 2.0),
+			Vector3.new(bridgeWidth, plankThickness, 1.8),
 			CFrame.new(bPos.X, deckTopAt(alpha) - plankThickness / 2, pZ),
 			Enum.Material.WoodPlanks,
 			if i % 2 == 0 then palettes.WoodPlank else palettes.WoodWarm
@@ -473,6 +473,7 @@ local function buildWoodenBridge(parent: Instance, config: any)
 			palettes.WoodPlank,
 			true
 		)
+		ramp.CanQuery = false -- camera must not collide with the invisible ramp
 		ramp.Transparency = 1
 		ramp.CastShadow = false
 		-- clear bank terrain poking up through the deck (it made feet catch)
@@ -530,7 +531,7 @@ local function buildWoodenBridge(parent: Instance, config: any)
 				createPart(
 					bridgeModel,
 					"BridgeHandrail_" .. side .. "_" .. p,
-					Vector3.new(0.9, 0.9, (railPoint - prevTopPoint).Magnitude + 0.6),
+					Vector3.new(0.9, 0.9, (railPoint - prevTopPoint).Magnitude),
 					CFrame.lookAt(mid, railPoint),
 					Enum.Material.WoodPlanks,
 					palettes.WoodWarm
@@ -1217,46 +1218,35 @@ local function buildCathedral(parent: Instance, config: any)
 		)
 	end
 
-	-- Grand West entrance approach steps, from the plinth top down to wherever
-	-- the real ground in front of the portal is. Every step is a solid block
-	-- down into the ground (none float) and its tread is kept above the
-	-- ground (none are buried); the flight is as long as the slope needs.
+	-- Grand West entrance stairs: one continuous flight from the plinth top
+	-- all the way down to the real ground in front of the portal. Each step is
+	-- a solid stone block resting on the ground (classic stepped stair), so
+	-- the flight never stops short and never shows raw earth or floating slabs.
 	local plinthTop = 3.0
-	local tread = 3.4
-	local rise = 0.75
+	local tread = 2.4
+	local rise = 0.7
+	local stairWidth = 22
 	local prevTop = plinthTop
-	for idx = 1, 14 do
+	for idx = 1, 40 do
 		local lz = 38 + tread * (idx - 0.5)
-		local width = 26
-		local highG, lowG = -math.huge, math.huge
-		for _, lx in ipairs({ -width / 2 + 1, 0, width / 2 - 1 }) do
-			for _, dz in ipairs({ -tread / 2, tread / 2 }) do
-				local p = baseCF:PointToWorldSpace(Vector3.new(lx, 0, lz + dz))
-				local g = TerrainBuilder.getSurfaceY(p.X, p.Z, config) - baseY
-				highG = math.max(highG, g)
-				lowG = math.min(lowG, g)
-			end
+		local lowG = math.huge
+		local highG = -math.huge
+		for _, lx in ipairs({ -stairWidth / 2 + 1, 0, stairWidth / 2 - 1 }) do
+			local p = baseCF:PointToWorldSpace(Vector3.new(lx, 0, lz))
+			local g = TerrainBuilder.getSurfaceY(p.X, p.Z, config) - baseY
+			lowG = math.min(lowG, g)
+			highG = math.max(highG, g)
 		end
-		if highG + 0.3 >= prevTop - 0.1 then
-			break -- the ground has come up to the last tread: flight complete
+		local top = prevTop - rise
+		if top <= highG + 0.1 then
+			break -- this tread would be at/below the ground: we reached the bottom
 		end
-		local top = math.max(prevTop - rise, highG + 0.3)
-		-- Graded earth under the tread instead of a tall stone wall per step
-		-- (the stacked walls looked like a broken staircase).
-		local fillBottom = lowG - 2.0
-		local fillTop = top - 0.9
-		if fillTop > fillBottom + 0.5 then
-			workspace.Terrain:FillBlock(
-				toWorld(0, (fillBottom + fillTop) * 0.5, lz),
-				Vector3.new(width + 6, fillTop - fillBottom, tread + 0.6),
-				Enum.Material.Ground
-			)
-		end
+		local bottom = lowG - 1.0
 		createPart(
 			cathedralModel,
 			"GrandStep_" .. idx,
-			Vector3.new(width, 1.2, tread + 0.1),
-			toWorld(0, top - 0.6, lz),
+			Vector3.new(stairWidth, top - bottom, tread + 0.05),
+			toWorld(0, (top + bottom) * 0.5, lz),
 			Enum.Material.Cobblestone,
 			if idx % 2 == 0 then palettes.StoneAncient else palettes.StoneWeathered
 		)
@@ -1468,41 +1458,26 @@ local function buildCathedral(parent: Instance, config: any)
 			)
 		end
 
-		-- Tiered Octagonal / Conical Gothic Spire
-		createCylinder(
-			cathedralModel,
-			tName .. "_SpireTier1",
-			12.0,
-			9.0,
-			toWorld(tx, 58.5, tz, math.rad(90), 0, 0),
-			Enum.Material.Slate,
-			palettes.StoneWeathered
-		)
-		createCylinder(
-			cathedralModel,
-			tName .. "_SpireTier2",
-			11.0,
-			6.0,
-			toWorld(tx, 70.0, tz, math.rad(90), 0, 0),
-			Enum.Material.Slate,
-			palettes.StoneAncient
-		)
-		createCylinder(
-			cathedralModel,
-			tName .. "_SpireTier3",
-			10.0,
-			3.2,
-			toWorld(tx, 80.5, tz, math.rad(90), 0, 0),
-			Enum.Material.Slate,
-			palettes.StoneWeathered
-		)
+		-- Pointed spire: shrinking square stone tiers turned 45 degrees.
+		-- (The old tiers were cylinders lying on their side, so they looked
+		-- like logs/poles sticking out of the tower top.)
+		for k, tier in ipairs({ { 8.6, 5.0 }, { 6.4, 5.0 }, { 4.4, 5.0 }, { 2.6, 5.0 } }) do
+			createPart(
+				cathedralModel,
+				tName .. "_SpireTier" .. k,
+				Vector3.new(tier[1], tier[2], tier[1]),
+				toWorld(tx, 52.75 + tier[2] * (k - 0.5), tz, 0, math.rad(45), 0),
+				Enum.Material.Slate,
+				if k % 2 == 0 then palettes.StoneAncient else palettes.StoneWeathered
+			)
+		end
 
 		-- Needle Spire Finial (reaching Y = 88 studs into the sunset sky!)
 		createPart(
 			cathedralModel,
 			tName .. "_Finial",
-			Vector3.new(1.0, 7.0, 1.0),
-			toWorld(tx, 88.5, tz),
+			Vector3.new(1.0, 6.0, 1.0),
+			toWorld(tx, 75.5, tz),
 			Enum.Material.Slate,
 			palettes.StoneDark
 		)
@@ -1653,9 +1628,9 @@ local function buildCathedral(parent: Instance, config: any)
 	end
 
 	-- Interior: aisle carpet, wooden pews facing the altar, hanging lanterns
-	createPart(cathedralModel, "AisleCarpet", Vector3.new(4.0, 0.1, 52), toWorld(0, 4.25, -6), Enum.Material.Fabric, Color3.fromRGB(128, 38, 42), false)
-	for row = 0, 5 do
-		local lz = 14 - row * 6.5
+	createPart(cathedralModel, "AisleCarpet", Vector3.new(4.0, 0.1, 34), toWorld(0, 4.25, 3), Enum.Material.Fabric, Color3.fromRGB(128, 38, 42), false)
+	for row = 0, 4 do
+		local lz = 14 - row * 5.5
 		for _, side in ipairs({ -1, 1 }) do
 			local px = side * 7.2
 			createPart(cathedralModel, string.format("PewBack_%d_%d", row, side), Vector3.new(8.0, 2.2, 0.35), toWorld(px, 6.3, lz + 0.95), Enum.Material.WoodPlanks, palettes.WoodDark)
@@ -1683,6 +1658,13 @@ local function buildCathedral(parent: Instance, config: any)
 		l.Parent = glow
 	end
 
+	-- Raised sanctuary for the priest: a wide platform across the whole apse
+	-- with a step, so there is room to stand behind and around the altar.
+	createPart(cathedralModel, "SanctuaryPlatform", Vector3.new(24.0, 1.4, 14.0), toWorld(0, 4.9, -29.0), Enum.Material.Slate, palettes.StoneAncient)
+	createPart(cathedralModel, "SanctuaryStep", Vector3.new(24.0, 0.7, 2.0), toWorld(0, 4.55, -21.0), Enum.Material.Slate, palettes.StoneWeathered)
+	createPart(cathedralModel, "Lectern", Vector3.new(1.6, 3.4, 1.2), toWorld(-6.5, 7.3, -23.5), Enum.Material.WoodPlanks, palettes.WoodDark)
+	createPart(cathedralModel, "LecternTop", Vector3.new(2.2, 0.3, 1.6), toWorld(-6.5, 9.1, -23.6, math.rad(-20), 0, 0), Enum.Material.WoodPlanks, palettes.WoodWarm)
+
 	-- High Altar East Window (Apse)
 	local altarGlass = createPart(
 		cathedralModel,
@@ -1699,8 +1681,8 @@ local function buildCathedral(parent: Instance, config: any)
 	createPart(
 		cathedralModel,
 		"HighAltar",
-		Vector3.new(10.0, 3.2, 4.0),
-		toWorld(0, 5.2, -31.0),
+		Vector3.new(8.0, 3.2, 3.2),
+		toWorld(0, 7.2, -32.0),
 		Enum.Material.Slate,
 		palettes.StoneAncient
 	)
@@ -1709,7 +1691,7 @@ local function buildCathedral(parent: Instance, config: any)
 		cathedralModel,
 		"AltarRelicGlow",
 		Vector3.new(0.8, 1.2, 0.8),
-		toWorld(0, 7.4, -31.0),
+		toWorld(0, 9.4, -32.0),
 		Enum.Material.Neon,
 		palettes.GlowRuneCyan,
 		false

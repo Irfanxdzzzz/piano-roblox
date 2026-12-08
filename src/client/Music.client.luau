@@ -165,7 +165,7 @@ local bar = new("Frame", {
 	-- With TopbarSafeInsets, X = 0 is right after Roblox's own top-left
 	-- buttons (menu, chat and the mic once voice is on), so the player always
 	-- sits beside them, never on top of them.
-	AnchorPoint = Vector2.new(0, 0), Position = UDim2.new(0, 10, 0, 6), Size = UDim2.fromOffset(230, 44),
+	AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(230, 44),
 	BackgroundColor3 = BG, BackgroundTransparency = 0.18, ClipsDescendants = true,
 }, gui)
 round(bar, 14)
@@ -347,6 +347,18 @@ local open = false
 local SLOW = TweenInfo.new(0.28, Enum.EasingStyle.Quint, Enum.EasingDirection.Out)
 moreBtn.Activated:Connect(function()
 	open = not open
+	-- vertically centred on the topbar row when closed; grows downward when open
+	local top = bar.AbsolutePosition.Y - gui.AbsolutePosition.Y
+	bar.AnchorPoint = Vector2.new(0, 0)
+	bar.Position = UDim2.new(0, 10, 0, top)
+	if not open then
+		task.delay(0.3, function()
+			if not open then
+				bar.AnchorPoint = Vector2.new(0, 0.5)
+				bar.Position = UDim2.new(0, 10, 0.5, 0)
+			end
+		end)
+	end
 	TweenService:Create(bar, SLOW, { Size = UDim2.fromOffset(if open then 300 else 230, if open then 148 else 44) }):Play()
 	TweenService:Create(miniRail, SLOW, { BackgroundTransparency = if open then 1 else 0 }):Play()
 	TweenService:Create(miniFill, SLOW, { BackgroundTransparency = if open then 1 else 0 }):Play()

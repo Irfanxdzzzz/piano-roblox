@@ -107,7 +107,9 @@ Config.PIANO_NOTES = {
 -- calm gamelan-style melody built from the piano notes above.
 -- Each track: { Id = "rbxassetid://<number>", Title = "...", Artist = "..." }
 Config.MUSIC = {
-	Tracks = {} :: { { Id: string, Title: string, Artist: string? } },
+	Tracks = {
+		{ Id = "rbxassetid://87536123803949", Title = "Lagu Utama", Artist = "ANOMALY RUSH" },
+	} :: { { Id: string, Title: string, Artist: string? } },
 	Volume = 0.35,
 }
 

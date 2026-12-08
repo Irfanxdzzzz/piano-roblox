@@ -1103,7 +1103,7 @@ end
 --------------------------------------------------------------------------------
 local NON_BLOCKING = { FloatingSkyIslands = true, DistantMountains = true, WhiteDwarfSun = true }
 local TREE_SINK = 0.35
-local MIN_TREE_SPACING = 7.0
+local MIN_TREE_SPACING = 12.0
 
 local function buildBlockerParams(worldFolder: Instance): OverlapParams
 	local blockers = {}
@@ -1442,13 +1442,16 @@ function Foliage.build(worldFolder: Instance, config: any, rng: Random)
 	----------------------------------------------------------------------------
 	-- Baked trees live in Workspace.Trees (part geometry inside the place file).
 	-- If they are present we must not generate a second set at runtime.
+	-- The baked mesh trees (Workspace.Trees) render broken in game: oversized
+	-- leaf meshes merge into one giant hedge with bare branches poking out.
+	-- They are removed and the clean stylized part trees are generated instead.
 	local baked = workspace:FindFirstChild("Trees")
-	local treePlacements: { any } = {}
-	if baked and #baked:GetChildren() > 0 then
-		print(string.format("[Foliage] %d baked trees found in Workspace.Trees", #baked:GetChildren()))
-	else
-		treePlacements = Foliage.planTrees(config, rng)
+	if baked then
+		print(string.format("[Foliage] Removing %d broken baked mesh trees", #baked:GetChildren()))
+		baked:Destroy()
+		baked = nil
 	end
+	local treePlacements: { any } = Foliage.planTrees(config, rng)
 
 	local treesFolder = Instance.new("Folder")
 	treesFolder.Name = "Trees"

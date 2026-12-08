@@ -165,7 +165,7 @@ local bar = new("Frame", {
 	-- With TopbarSafeInsets, X = 0 is right after Roblox's own top-left
 	-- buttons (menu, chat and the mic once voice is on), so the player always
 	-- sits beside them, never on top of them.
-	AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 0), Size = UDim2.fromOffset(230, 44),
+	AnchorPoint = Vector2.new(0, 0.5), Position = UDim2.new(0, 10, 0.5, 5), Size = UDim2.fromOffset(230, 44),
 	BackgroundColor3 = BG, BackgroundTransparency = 0.18, ClipsDescendants = true,
 }, gui)
 round(bar, 14)
@@ -355,7 +355,7 @@ moreBtn.Activated:Connect(function()
 		task.delay(0.3, function()
 			if not open then
 				bar.AnchorPoint = Vector2.new(0, 0.5)
-				bar.Position = UDim2.new(0, 10, 0.5, 0)
+				bar.Position = UDim2.new(0, 10, 0.5, 5)
 			end
 		end)
 	end

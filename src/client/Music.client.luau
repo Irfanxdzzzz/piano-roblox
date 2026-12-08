@@ -1,7 +1,7 @@
 --!strict
 --[[
 	Music.client.luau — compact music player
-	Collapsed: a slim bar (top-centre) showing the current title.
+	Collapsed: a slim bar beside the Roblox topbar buttons (chat / mic) showing the current title.
 	Expanded: title/artist, seekable progress bar, prev / play / next,
 	repeat toggle, draggable volume slider with mute. Settings are kept per
 	player for the session. With no tracks in Config.MUSIC.Tracks it plays the
@@ -162,7 +162,10 @@ local gui = new("ScreenGui", { Name = "MusicPlayer", ResetOnSpawn = false, Displ
 
 -- Top-centre bar: title + compact controls, expands downward for seek & volume
 local bar = new("Frame", {
-	AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 6), Size = UDim2.fromOffset(230, 44),
+	-- With TopbarSafeInsets, X = 0 is right after Roblox's own top-left
+	-- buttons (menu, chat and the mic once voice is on), so the player always
+	-- sits beside them, never on top of them.
+	AnchorPoint = Vector2.new(0, 0), Position = UDim2.new(0, 10, 0, 6), Size = UDim2.fromOffset(230, 44),
 	BackgroundColor3 = BG, BackgroundTransparency = 0.18, ClipsDescendants = true,
 }, gui)
 round(bar, 14)

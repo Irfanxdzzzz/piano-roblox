@@ -125,8 +125,31 @@ Config.POSITIONS = {
 	-- Distant Sky Islands
 	FloatingIsland1 = Vector3.new(140, 160, -380),
 	FloatingIsland2 = Vector3.new(-260, 185, -420),
-	FloatingIsland3 = Vector3.new(310, 170, -450),
+	-- Kept over the island: the old (310, -450) spot hung past the north coast.
+	FloatingIsland3 = Vector3.new(320, 170, -400),
 }
+
+-- Island coastline & surrounding sea. The playable land used to stop in a
+-- vertical cut at BOUNDS with nothing around it, so the mountain ring and
+-- everything past the edge stood in empty void. The heightfield now sinks
+-- into a sea over the outer CoastWidth studs (rounded corners, noisy shore)
+-- and terrain water fills everything out to the mountain ring.
+Config.ISLAND = {
+	CoastWidth = 52, -- studs over which the land slopes down into the sea
+	CoastNoise = 10, -- +/- studs of irregularity along the shoreline
+	CornerRadius = 96, -- rounded island corners
+	SeabedY = -7, -- heightfield target at the shore line
+}
+
+Config.OCEAN = {
+	Extent = 1216, -- sea covers X/Z in [-Extent, Extent] (32-stud aligned)
+	FloorTop = -8, -- sand seabed below the open sea
+	BoundaryInset = 16, -- invisible wall this far inside the sea edge
+}
+
+-- Values measured on the server while the world is generated (for example
+-- the real height of the spawn plaza). Filled in by TerrainBuilder.
+Config.RUNTIME = {} :: { [string]: number }
 
 -- Aesthetic Genshin-inspired Color Palettes with Continuous Gradients
 Config.PALETTES = {

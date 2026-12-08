@@ -125,6 +125,27 @@ local function getLakeInfo(x: number, z: number, config: any): (number, number)
 	return normDist, euclideanDist
 end
 
+-- Signed distance (studs) from (x, z) to the island shoreline band: large
+-- inland, ~0 at the outer coast, negative out at sea. Rounded corners plus a
+-- little noise keep the coast from looking like a rectangle.
+local function getCoastDistance(x: number, z: number, config: any): number
+	local b = config.BOUNDS
+	local island = config.ISLAND
+	local ex = math.min(x - b.MinX, b.MaxX - x)
+	local ez = math.min(z - b.MinZ, b.MaxZ - z)
+	if not island then
+		return math.min(ex, ez)
+	end
+	local r = island.CornerRadius
+	local edge: number
+	if ex < r and ez < r then
+		edge = r - math.sqrt((r - ex) ^ 2 + (r - ez) ^ 2)
+	else
+		edge = math.min(ex, ez)
+	end
+	return edge + math.noise(x * 0.011, z * 0.011, 13.7) * island.CoastNoise
+end
+
 --------------------------------------------------------------------------------
 -- 2. PATH NODES & DISTANCE TO PATHS
 --------------------------------------------------------------------------------
@@ -262,7 +283,45 @@ function TerrainBuilder.getHeight(x: number, z: number, config: any): number
 		end
 	end
 
+	-- G. Island coastline: the land slopes down into the surrounding sea over
+	-- the outer CoastWidth studs (beaches on low ground, sea cliffs below the
+	-- highlands) instead of ending in a vertical cut at the map bounds.
+	local island = config.ISLAND
+	if island then
+		local coast = getCoastDistance(x, z, config)
+		if coast < island.CoastWidth then
+			local landAlpha = smoothstep(0, island.CoastWidth, coast)
+			h = island.SeabedY + (h - island.SeabedY) * landAlpha
+		end
+	end
+
 	return h
+end
+
+--------------------------------------------------------------------------------
+-- 3b. REAL VOXEL SURFACE HEIGHT
+-- The rendered smooth-terrain surface does not sit exactly on the analytic
+-- heightfield (it was measured ~2 studs higher), which is why benches, steps
+-- and stones placed with getHeight ended up sunk into the ground. Everything
+-- that must stand ON the ground uses this terrain-only raycast instead.
+-- Only valid after TerrainBuilder.build has written the voxels.
+--------------------------------------------------------------------------------
+local surfaceRayParams = RaycastParams.new()
+surfaceRayParams.FilterType = Enum.RaycastFilterType.Include
+surfaceRayParams.IgnoreWater = true
+local surfaceRayReady = false
+
+function TerrainBuilder.getSurfaceY(x: number, z: number, config: any): number
+	if not surfaceRayReady then
+		surfaceRayParams.FilterDescendantsInstances = { Workspace.Terrain }
+		surfaceRayReady = true
+	end
+	local analytic = TerrainBuilder.getHeight(x, z, config)
+	local hit = Workspace:Raycast(Vector3.new(x, analytic + 30, z), Vector3.new(0, -70, 0), surfaceRayParams)
+	if hit then
+		return hit.Position.Y
+	end
+	return analytic
 end
 
 --------------------------------------------------------------------------------
@@ -301,6 +360,11 @@ function TerrainBuilder.getTerrainMaterial(
 	if hAboveWater <= 0.0 then
 		return Enum.Material.Sand
 	elseif hAboveWater <= 2.8 and distWater <= 20.0 then
+		return Enum.Material.Sand
+	end
+
+	-- 1b. Sea beaches along the island coast (steep coast stays rock below)
+	if config.ISLAND and hAboveWater <= 3.5 and slope <= 0.5 and getCoastDistance(x, z, config) < config.ISLAND.CoastWidth + 12 then
 		return Enum.Material.Sand
 	end
 
@@ -465,6 +529,11 @@ function TerrainBuilder.build(worldFolder: Instance, config: any, rng: Random)
 	print(string.format("[Terrain] Smooth terrain voxels & HD water generated in %.3f s!", terrainElapsed))
 
 	----------------------------------------------------------------------------
+	-- 2b. SURROUNDING SEA (the island now sits in water out to the mountain ring)
+	----------------------------------------------------------------------------
+	TerrainBuilder.buildOcean(terrain, config, worldFolder)
+
+	----------------------------------------------------------------------------
 	-- 3. SHORELINE ROCKS & CONNECTING STEPS (Sitting on Terrain)
 	----------------------------------------------------------------------------
 	local terrainFolder = Instance.new("Folder")
@@ -487,7 +556,7 @@ function TerrainBuilder.build(worldFolder: Instance, config: any, rng: Random)
 		local distR = rng:NextNumber(0.92, 1.08)
 		local rockX = lPos.X + math.cos(angle) * (rx * distR)
 		local rockZ = lPos.Z + math.sin(angle) * (rz * distR)
-		local rockH = TerrainBuilder.getHeight(rockX, rockZ, config)
+		local rockH = TerrainBuilder.getSurfaceY(rockX, rockZ, config)
 
 		local rSize = Vector3.new(
 			rng:NextNumber(2.5, 5.0),
@@ -514,7 +583,7 @@ function TerrainBuilder.build(worldFolder: Instance, config: any, rng: Random)
 			for k = 1, 2 do
 				local rockX = wp.X + rng:NextNumber(-8, 8)
 				local rockZ = wp.Z + side * (riverWidth / 2 + rng:NextNumber(1.5, 6.0))
-				local rockH = TerrainBuilder.getHeight(rockX, rockZ, config)
+				local rockH = TerrainBuilder.getSurfaceY(rockX, rockZ, config)
 				local rSize = Vector3.new(
 					rng:NextNumber(2.0, 4.0),
 					rng:NextNumber(1.0, 2.2),
@@ -539,99 +608,229 @@ function TerrainBuilder.build(worldFolder: Instance, config: any, rng: Random)
 	pathsFolder.Name = "StonePaths"
 	pathsFolder.Parent = terrainFolder
 
-	-- Cascading Stone Steps from Spawn Terrace down into Meadow Valley
+	-- Cascading Stone Steps from the Spawn Terrace down into the Meadow Valley.
+	-- The flight used to be a straight line between two analytic heights, so
+	-- wherever the hill bulged above that line whole steps vanished inside the
+	-- terrain, and where it dipped the steps floated. Now every tread is fitted
+	-- to the real voxel surface:
+	--   * a tread is never lower than the ground under it; if the hill bulges
+	--     over the stair line the terrain is cut back into a clean notch,
+	--   * every block reaches below the lowest ground under it (nothing floats),
+	--   * risers stay <= 0.85 stud and the flight runs on until it meets the
+	--     meadow, instead of stopping at a fixed point.
 	local stepsFolder = Instance.new("Folder")
 	stepsFolder.Name = "SpawnLookoutSteps"
 	stepsFolder.Parent = pathsFolder
 
 	local spPos = config.POSITIONS.SpawnHill
-	-- Keep risers below one stud and derive the valley endpoint from the
-	-- heightfield. The old fixed 24-step drop left the last step floating
-	-- whenever the procedural terrain was lower than the authored endpoint.
-	local startY = 51.5
-	local startZ = spPos.Z - 16.0
-	local endZ = spPos.Z - 90.0
-	local endX = spPos.X + math.sin(math.pi * 1.5) * 8.0
-	local endY = TerrainBuilder.getHeight(endX, endZ, config) + 0.4
-	local numSteps = math.max(24, math.ceil((startY - endY) / 0.82) + 1)
+	-- The shrine plaza is raised if the real ground under it is higher than
+	-- authored, so the terrace never ends up buried (Structures reads this).
+	local plazaY = math.max(spPos.Y, TerrainBuilder.getSurfaceY(spPos.X, spPos.Z, config) - 0.35)
+	config.RUNTIME = config.RUNTIME or {}
+	config.RUNTIME.SpawnPlazaY = plazaY
 
-	for i = 1, numSteps do
-		local alpha = (i - 1) / (numSteps - 1)
-		local stepY = startY + (endY - startY) * alpha
-		local stepZ = startZ + (endZ - startZ) * alpha
-		local stepX = spPos.X + math.sin(alpha * math.pi * 1.5) * 8.0
+	local stairTop = plazaY + 0.6 -- top face of the shrine OverlookTerrace disc
+	local stairStartZ = spPos.Z - 15.0 -- just inside the terrace rim (radius 16)
+	local curveLength = 74.0
+	local tread = 2.2
+	local maxRise = 0.85
+	local stairWidth = 13.0
+	local treadSamples = {
+		Vector3.new(0, 0, 0),
+		Vector3.new(-6.2, 0, -1.0),
+		Vector3.new(6.2, 0, -1.0),
+		Vector3.new(-6.2, 0, 1.0),
+		Vector3.new(6.2, 0, 1.0),
+	}
 
+	local function stairCentre(dist: number): Vector3
+		local a = math.clamp(dist / curveLength, 0, 1)
+		return Vector3.new(spPos.X + math.sin(a * math.pi * 1.5) * 8.0, 0, stairStartZ - dist)
+	end
+
+	local stepCentres: { Vector3 } = {}
+	local prevTop = stairTop
+	local travelled = 0.0
+	for i = 1, 60 do
+		travelled += tread
+		local centre = stairCentre(travelled)
+		local heading = stairCentre(travelled + 0.5) - stairCentre(travelled - 0.5)
+		local flatCF = CFrame.lookAt(centre, centre + heading)
+
+		local highG, lowG = -math.huge, math.huge
+		for _, offset in ipairs(treadSamples) do
+			local p = flatCF:PointToWorldSpace(offset)
+			local g = TerrainBuilder.getSurfaceY(p.X, p.Z, config)
+			highG = math.max(highG, g)
+			lowG = math.min(lowG, g)
+		end
+
+		local desired = highG + 0.25
+		local top = math.clamp(desired, prevTop - maxRise, prevTop)
+		if desired > top + 0.05 then
+			-- The hill bulges over the stair line: cut a notch so the tread shows.
+			local cutHeight = (desired - top) + 3.0
+			terrain:FillBlock(
+				flatCF + Vector3.new(0, top + cutHeight * 0.5, 0),
+				Vector3.new(stairWidth + 3.0, cutHeight, tread + 0.4),
+				Enum.Material.Air
+			)
+		end
+
+		local bottom = lowG - 1.0
+		local height = math.max(top - bottom, 1.2)
 		createPart(
 			stepsFolder,
 			"Step_" .. i,
-			Vector3.new(13.0, 1.8, 4.2),
-			CFrame.new(stepX, stepY, stepZ),
+			Vector3.new(stairWidth, height, tread + 0.25),
+			flatCF + Vector3.new(0, top - height * 0.5, 0),
 			Enum.Material.Cobblestone,
 			if i % 2 == 0 then palettes.StoneAncient else palettes.StoneWeathered,
 			true
 		)
 
-		-- Decorative side curb stone blocks
+		-- Decorative side curb stones, standing on the same foundation
 		if i % 2 == 1 then
-			createPart(
-				stepsFolder,
-				"CurbL_" .. i,
-				Vector3.new(1.4, 2.6, 4.2),
-				CFrame.new(stepX - 7.0, stepY + 0.8, stepZ),
-				Enum.Material.Slate,
-				palettes.StoneDark,
-				true
-			)
-			createPart(
-				stepsFolder,
-				"CurbR_" .. i,
-				Vector3.new(1.4, 2.6, 4.2),
-				CFrame.new(stepX + 7.0, stepY + 0.8, stepZ),
-				Enum.Material.Slate,
-				palettes.StoneDark,
-				true
-			)
+			for side = -1, 1, 2 do
+				local curbHeight = height + 0.8
+				createPart(
+					stepsFolder,
+					(if side < 0 then "CurbL_" else "CurbR_") .. i,
+					Vector3.new(1.4, curbHeight, tread + 0.25),
+					flatCF * CFrame.new(side * 7.0, 0, 0) + Vector3.new(0, top + 0.8 - curbHeight * 0.5, 0),
+					Enum.Material.Slate,
+					palettes.StoneDark,
+					true
+				)
+			end
+		end
+
+		table.insert(stepCentres, centre)
+		prevTop = top
+
+		-- Done once the tread rests on the meadow and the ground ahead is gentle
+		if travelled >= 40 and desired >= top - 0.05 then
+			local ahead = stairCentre(travelled + 6.0)
+			if TerrainBuilder.getSurfaceY(ahead.X, ahead.Z, config) >= top - 1.0 then
+				break
+			end
 		end
 	end
 
-	-- A continuous pair of buried stone stringers prevents gaps between the
-	-- lowest steps and uneven terrain while remaining invisible to players.
-	local stringerMidY = (endY + startY) * 0.5 - 0.55
-	local stringerLength = (Vector3.new(endX, 0, endZ) - Vector3.new(spPos.X, 0, startZ)).Magnitude
-	for side = -1, 1, 2 do
-		local stringerX = spPos.X + side * 5.7
-		local stringerCF = CFrame.lookAt(
-			Vector3.new(stringerX, stringerMidY, (startZ + endZ) * 0.5),
-			Vector3.new(stringerX, endY, endZ)
-		)
-		createPart(
-			stepsFolder,
-			"BuriedStoneStringer_" .. side,
-			Vector3.new(1.2, 1.2, stringerLength),
-			stringerCF,
-			Enum.Material.Slate,
-			palettes.StoneDark,
-			true
-		)
-	end
-
-	-- Valley Stepping Path connecting Spawn Trailhead to Bridge, Windmill, and Lake
+	-- Valley Stepping Path connecting Spawn Trailhead to Bridge, Windmill, and Lake.
+	-- Stones sit on the real surface (they were buried ~2 studs before) and a
+	-- stone that would overlap the stair flight is left out.
 	for idx, node in ipairs(PATH_NODES) do
-		local actualY = TerrainBuilder.getHeight(node.X, node.Z, config)
-		local steppingStone = createDisc(
-			pathsFolder,
-			"SteppingStone_" .. idx,
-			rng:NextNumber(3.5, 4.8),
-			0.8,
-			Vector3.new(node.X, actualY + 0.35, node.Z),
-			Enum.Material.Cobblestone,
-			palettes.StoneAncient
-		)
-		steppingStone.CastShadow = false
+		local radius = rng:NextNumber(3.5, 4.8)
+		local onStairs = false
+		for _, c in ipairs(stepCentres) do
+			if (c.X - node.X) ^ 2 + (c.Z - node.Z) ^ 2 < 81 then
+				onStairs = true
+				break
+			end
+		end
+		if not onStairs then
+			local surfaceY = TerrainBuilder.getSurfaceY(node.X, node.Z, config)
+			local steppingStone = createDisc(
+				pathsFolder,
+				"SteppingStone_" .. idx,
+				radius,
+				0.8,
+				Vector3.new(node.X, surfaceY + 0.2, node.Z),
+				Enum.Material.Cobblestone,
+				palettes.StoneAncient
+			)
+			steppingStone.CastShadow = false
+		end
 	end
 end
 
+--------------------------------------------------------------------------------
+-- 6. SURROUNDING SEA & WORLD BOUNDARY
+-- Terrain water (with a sand seabed) fills everything around the island out
+-- to Config.OCEAN.Extent, so the coast, the distant mountain ring and the sky
+-- islands all stand over the same sea instead of empty void. Filled in 32-stud
+-- rows (BOUNDS are 32-aligned) so no FillBlock overlaps the island voxels.
+--------------------------------------------------------------------------------
+function TerrainBuilder.buildOcean(terrain: Terrain, config: any, worldFolder: Instance)
+	local ocean = config.OCEAN
+	if not ocean then
+		return
+	end
+	local b = config.BOUNDS
+	local extent = ocean.Extent
+	local floorBottom = config.TERRAIN.MinY
+	local floorTop = ocean.FloorTop
+	local waterTop = config.POSITIONS.WaterLevel
+	local row = 32
+
+	local function fillSpan(x0: number, x1: number, z0: number)
+		if x1 - x0 <= 0 then
+			return
+		end
+		local cx = (x0 + x1) * 0.5
+		local cz = z0 + row * 0.5
+		terrain:FillBlock(
+			CFrame.new(cx, (floorBottom + floorTop) * 0.5, cz),
+			Vector3.new(x1 - x0, floorTop - floorBottom, row),
+			Enum.Material.Sand
+		)
+		terrain:FillBlock(
+			CFrame.new(cx, (floorTop + waterTop) * 0.5, cz),
+			Vector3.new(x1 - x0, waterTop - floorTop, row),
+			Enum.Material.Water
+		)
+	end
+
+	local rows = 0
+	local z0 = -extent
+	while z0 < extent do
+		if z0 >= b.MinZ and z0 < b.MaxZ then
+			fillSpan(-extent, b.MinX, z0)
+			fillSpan(b.MaxX, extent, z0)
+		else
+			fillSpan(-extent, extent, z0)
+		end
+		z0 += row
+		rows += 1
+		if rows % 12 == 0 then
+			task.wait()
+		end
+	end
+
+	-- Invisible walls just inside the sea edge keep swimmers in the world.
+	local inset = ocean.BoundaryInset or 16
+	local wallFolder = Instance.new("Folder")
+	wallFolder.Name = "WorldBoundary"
+	wallFolder.Parent = worldFolder
+	local wallHeight = 600
+	local edge = extent - inset
+	local span = edge * 2
+	local wallY = wallHeight * 0.5 - 40
+	local walls = {
+		{ CF = CFrame.new(0, wallY, -edge), Size = Vector3.new(span, wallHeight, 4) },
+		{ CF = CFrame.new(0, wallY, edge), Size = Vector3.new(span, wallHeight, 4) },
+		{ CF = CFrame.new(-edge, wallY, 0), Size = Vector3.new(4, wallHeight, span) },
+		{ CF = CFrame.new(edge, wallY, 0), Size = Vector3.new(4, wallHeight, span) },
+	}
+	for i, w in ipairs(walls) do
+		local wall = Instance.new("Part")
+		wall.Name = "SeaBoundary_" .. i
+		wall.Anchored = true
+		wall.CanCollide = true
+		wall.CanQuery = false
+		wall.CanTouch = false
+		wall.CastShadow = false
+		wall.Transparency = 1
+		wall.CFrame = w.CF
+		wall.Size = w.Size
+		wall.Parent = wallFolder
+	end
+	print(string.format("[Terrain] Sea filled around the island (%d rows, extent %d)", rows, extent))
+end
+
 TerrainBuilder.getLakeInfo = getLakeInfo
+TerrainBuilder.getCoastDistance = getCoastDistance
 TerrainBuilder.getDistanceToPaths = getDistanceToPaths
 TerrainBuilder.PATH_NODES = PATH_NODES
 

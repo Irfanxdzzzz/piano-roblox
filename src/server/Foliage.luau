@@ -1090,6 +1090,217 @@ local function isHeroLocation(config: any, pos: Vector3): boolean
 	return false
 end
 
+--------------------------------------------------------------------------------
+-- TREE / BUSH CLEARANCE AGAINST BUILDINGS
+-- The baked trees (Workspace.Trees) were placed with point-radius exclusions
+-- only, so several stood inside landmarks (one inside the cathedral plinth,
+-- one in the ruins courtyard, canopies through the windmill and farm props).
+-- After the structures are built, every tree is checked against the real
+-- geometry of buildings, props, stairs and path stones:
+--   * clear trees are only re-seated onto the real ground if they float/sink,
+--   * blocked trees (or trees now standing in the sea) move to the nearest
+--     clear, dry, gentle spot; if none is found nearby they are removed.
+--------------------------------------------------------------------------------
+local NON_BLOCKING = { FloatingSkyIslands = true, DistantMountains = true, WhiteDwarfSun = true }
+local TREE_SINK = 0.35
+local MIN_TREE_SPACING = 7.0
+
+local function buildBlockerParams(worldFolder: Instance): OverlapParams
+	local blockers = {}
+	local structures = worldFolder:FindFirstChild("Structures")
+	if structures then
+		for _, child in ipairs(structures:GetChildren()) do
+			if not NON_BLOCKING[child.Name] then
+				table.insert(blockers, child)
+			end
+		end
+	end
+	local details = worldFolder:FindFirstChild("TerrainDetails")
+	local paths = details and details:FindFirstChild("StonePaths")
+	if paths then
+		table.insert(blockers, paths)
+	end
+	local spawn = workspace:FindFirstChild("SpawnLocation")
+	if spawn then
+		table.insert(blockers, spawn)
+	end
+	local params = OverlapParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = blockers
+	return params
+end
+
+type TreeInfo = {
+	Base: Vector3,
+	TrunkWidth: number,
+	TrunkHeight: number,
+	CanopyCF: CFrame,
+	CanopySize: Vector3,
+}
+
+local function describeTree(model: Model): TreeInfo?
+	local bark: BasePart? = nil
+	local leaves: BasePart? = nil
+	for _, child in ipairs(model:GetChildren()) do
+		if child:IsA("BasePart") then
+			if string.sub(child.Name, -4) == "Bark" then
+				bark = child
+			elseif string.sub(child.Name, -6) == "Leaves" then
+				leaves = child
+			end
+		end
+	end
+	local collider = model:FindFirstChild("TrunkCollider")
+	local trunk = model:FindFirstChild("Trunk_Base")
+
+	local base: Vector3
+	local trunkWidth: number
+	local trunkHeight: number
+	if bark then
+		base = Vector3.new(bark.Position.X, bark.Position.Y - bark.Size.Y * 0.5, bark.Position.Z)
+		trunkHeight = bark.Size.Y * 0.45
+		trunkWidth = 1.6
+		if collider and collider:IsA("Part") then
+			trunkWidth = math.clamp(math.min(collider.Size.X, collider.Size.Z), 0.6, 3.0)
+			base = Vector3.new(collider.Position.X, base.Y, collider.Position.Z)
+			-- The baked collider was written with Shape = Ball, which the engine
+			-- squashes into a small sphere hanging mid-trunk. Make it a real
+			-- trunk-sized block standing on the tree base.
+			if collider.Shape ~= Enum.PartType.Block then
+				collider.Shape = Enum.PartType.Block
+			end
+			local colliderHeight = bark.Size.Y * 0.8
+			collider.Size = Vector3.new(trunkWidth, colliderHeight, trunkWidth)
+			collider.CFrame = CFrame.new(base + Vector3.new(0, colliderHeight * 0.5, 0))
+		end
+	elseif trunk and trunk:IsA("BasePart") then
+		-- runtime part tree: trunk cylinder stands on the base point
+		trunkHeight = trunk.Size.X
+		trunkWidth = trunk.Size.Y
+		base = Vector3.new(trunk.Position.X, trunk.Position.Y - trunkHeight * 0.5, trunk.Position.Z)
+	else
+		return nil
+	end
+
+	local canopyCF: CFrame
+	local canopySize: Vector3
+	if leaves then
+		canopyCF = leaves.CFrame + Vector3.new(0, leaves.Size.Y * 0.1, 0)
+		canopySize = leaves.Size * Vector3.new(0.7, 0.6, 0.7)
+	else
+		local cf, size = model:GetBoundingBox()
+		canopyCF = cf + Vector3.new(0, size.Y * 0.2, 0)
+		canopySize = size * Vector3.new(0.7, 0.55, 0.7)
+	end
+
+	return {
+		Base = base,
+		TrunkWidth = trunkWidth,
+		TrunkHeight = trunkHeight,
+		CanopyCF = canopyCF,
+		CanopySize = canopySize,
+	}
+end
+
+local function treeBlocked(info: TreeInfo, delta: Vector3, params: OverlapParams): boolean
+	local base = info.Base + delta
+	local trunkBox = Vector3.new(info.TrunkWidth + 3.0, info.TrunkHeight, info.TrunkWidth + 3.0)
+	local trunkCF = CFrame.new(base + Vector3.new(0, info.TrunkHeight * 0.5 + 0.3, 0))
+	if #workspace:GetPartBoundsInBox(trunkCF, trunkBox, params) > 0 then
+		return true
+	end
+	return #workspace:GetPartBoundsInBox(info.CanopyCF + delta, info.CanopySize, params) > 0
+end
+
+-- Dry, inland ground suitable for a tree (and, for a new spot, not too steep).
+-- Returns the real surface height.
+local function treeSiteOk(config: any, x: number, z: number, checkSlope: boolean): (boolean, number)
+	local h = TerrainBuilder.getHeight(x, z, config)
+	if not isValidTreeLocation(config, x, z, h) then
+		return false, 0
+	end
+	if config.ISLAND and TerrainBuilder.getCoastDistance(x, z, config) < config.ISLAND.CoastWidth + 10 then
+		return false, 0
+	end
+	local g = TerrainBuilder.getSurfaceY(x, z, config)
+	if checkSlope then
+		for _, o in ipairs({ Vector2.new(2.5, 0), Vector2.new(-2.5, 0), Vector2.new(0, 2.5), Vector2.new(0, -2.5) }) do
+			if math.abs(TerrainBuilder.getSurfaceY(x + o.X, z + o.Y, config) - g) > 2.6 then
+				return false, 0
+			end
+		end
+	end
+	return true, g
+end
+
+local function settleTrees(container: Instance, config: any, params: OverlapParams)
+	local entries = {}
+	for _, model in ipairs(container:GetChildren()) do
+		if model:IsA("Model") then
+			local info = describeTree(model)
+			if info then
+				table.insert(entries, { Model = model, Info = info, Pos = Vector2.new(info.Base.X, info.Base.Z) })
+			end
+		end
+	end
+
+	local function crowded(self: any, p: Vector2): boolean
+		for _, other in ipairs(entries) do
+			if other ~= self and other.Model.Parent and (other.Pos - p).Magnitude < MIN_TREE_SPACING then
+				return true
+			end
+		end
+		return false
+	end
+
+	local reseated, moved, removed = 0, 0, 0
+	for _, entry in ipairs(entries) do
+		local info: TreeInfo = entry.Info
+		local x, z = info.Base.X, info.Base.Z
+		local siteOk, g = treeSiteOk(config, x, z, false)
+		local stayDelta = Vector3.new(0, (g - TREE_SINK) - info.Base.Y, 0)
+		if siteOk and not treeBlocked(info, stayDelta, params) then
+			if math.abs(stayDelta.Y) > 0.6 then
+				entry.Model:PivotTo(entry.Model:GetPivot() + stayDelta)
+				reseated += 1
+			end
+		else
+			local placed = false
+			for ring = 1, 10 do
+				local r = ring * 6.0
+				local n = math.max(8, math.floor(2 * math.pi * r / 6.0))
+				for k = 0, n - 1 do
+					local a = (k / n) * 2 * math.pi + ring * 0.37
+					local nx, nz = x + math.cos(a) * r, z + math.sin(a) * r
+					local candidate = Vector2.new(nx, nz)
+					if not crowded(entry, candidate) then
+						local ok, ng = treeSiteOk(config, nx, nz, true)
+						if ok then
+							local delta = Vector3.new(nx - x, (ng - TREE_SINK) - info.Base.Y, nz - z)
+							if not treeBlocked(info, delta, params) then
+								entry.Model:PivotTo(entry.Model:GetPivot() + delta)
+								entry.Pos = candidate
+								placed = true
+								break
+							end
+						end
+					end
+				end
+				if placed then
+					break
+				end
+			end
+			if placed then
+				moved += 1
+			else
+				entry.Model:Destroy()
+				removed += 1
+			end
+		end
+	end
+	print(string.format("[Foliage] Tree clearance: %d checked, %d re-seated, %d moved off buildings, %d removed", #entries, reseated, moved, removed))
+end
+
 
 function Foliage.planTrees(config: any, rng: Random): { any }
 	local waterLevel = config.POSITIONS.WaterLevel
@@ -1244,6 +1455,7 @@ function Foliage.build(worldFolder: Instance, config: any, rng: Random)
 	treesFolder.Parent = foliageFolder
 
 	-- Instantiate the fallback trees only when nothing is baked in the file
+	local blockerParams = buildBlockerParams(worldFolder)
 	for _, t in ipairs(treePlacements) do
 		if t.Type == "Oak" then
 			buildOakTree(treesFolder, t.Pos, t.Scale, t.Yaw, t.IsHero, palettes, rng)
@@ -1254,6 +1466,15 @@ function Foliage.build(worldFolder: Instance, config: any, rng: Random)
 		elseif t.Type == "Willow" then
 			buildWillowTree(treesFolder, t.Pos, t.Scale, t.Yaw, t.IsHero, palettes, rng)
 		end
+	end
+
+	-- Keep every tree (baked or generated) out of buildings, props and stairs
+	task.wait() -- let the freshly built structures register for spatial queries
+	if baked and #baked:GetChildren() > 0 then
+		settleTrees(baked, config, blockerParams)
+	end
+	if #treesFolder:GetChildren() > 0 then
+		settleTrees(treesFolder, config, blockerParams)
 	end
 
 	----------------------------------------------------------------------------
@@ -1270,7 +1491,11 @@ function Foliage.build(worldFolder: Instance, config: any, rng: Random)
 		local by = TerrainBuilder.getHeight(bx, bz, config)
 
 		if isValidTreeLocation(config, bx, bz, by) then
-			buildBush(bushesFolder, Vector3.new(bx, by, bz), rng:NextNumber(0.8, 1.3), palettes, rng)
+			-- on the real surface, and never inside a building or prop
+			local gy = TerrainBuilder.getSurfaceY(bx, bz, config) - 0.4
+			if #workspace:GetPartBoundsInBox(CFrame.new(bx, gy + 1.8, bz), Vector3.new(5, 3.6, 5), blockerParams) == 0 then
+				buildBush(bushesFolder, Vector3.new(bx, gy, bz), rng:NextNumber(0.8, 1.3), palettes, rng)
+			end
 		end
 	end
 
@@ -1303,7 +1528,7 @@ function Foliage.build(worldFolder: Instance, config: any, rng: Random)
 		end
 		local gy = TerrainBuilder.getHeight(gx, gz, config)
 		if gy > waterLevel + 1.0 then
-			buildGrassTuft(tuftsFolder, Vector3.new(gx, gy, gz), palettes, rng)
+			buildGrassTuft(tuftsFolder, Vector3.new(gx, TerrainBuilder.getSurfaceY(gx, gz, config), gz), palettes, rng)
 		end
 	end
 
@@ -1338,7 +1563,7 @@ function Foliage.build(worldFolder: Instance, config: any, rng: Random)
 			local gz = node.Z + math.sin(angle) * dist
 			local gy = TerrainBuilder.getHeight(gx, gz, config)
 			if gy > waterLevel + 0.8 then
-				buildGrassTuft(tuftsFolder, Vector3.new(gx, gy, gz), palettes, rng)
+				buildGrassTuft(tuftsFolder, Vector3.new(gx, TerrainBuilder.getSurfaceY(gx, gz, config), gz), palettes, rng)
 			end
 		end
 	end
@@ -1352,7 +1577,7 @@ function Foliage.build(worldFolder: Instance, config: any, rng: Random)
 		local gz = lPos.Z + math.sin(angle) * (rz * distR)
 		local gy = TerrainBuilder.getHeight(gx, gz, config)
 		if gy >= waterLevel + 0.3 and gy <= waterLevel + 6.0 then
-			buildGrassTuft(tuftsFolder, Vector3.new(gx, gy, gz), palettes, rng)
+			buildGrassTuft(tuftsFolder, Vector3.new(gx, TerrainBuilder.getSurfaceY(gx, gz, config), gz), palettes, rng)
 		end
 	end
 
@@ -1368,7 +1593,7 @@ function Foliage.build(worldFolder: Instance, config: any, rng: Random)
 		local gz = center.Z + math.sin(angle) * dist
 		local gy = TerrainBuilder.getHeight(gx, gz, config)
 		if gy > 40 then
-			buildGrassTuft(tuftsFolder, Vector3.new(gx, gy, gz), palettes, rng)
+			buildGrassTuft(tuftsFolder, Vector3.new(gx, TerrainBuilder.getSurfaceY(gx, gz, config), gz), palettes, rng)
 		end
 	end
 
@@ -1393,7 +1618,7 @@ function Foliage.build(worldFolder: Instance, config: any, rng: Random)
 		local ryPos = TerrainBuilder.getHeight(rxPos, rzPos, config)
 
 		if ryPos >= waterLevel - 0.5 and ryPos <= waterLevel + 2.2 then
-			buildWaterReed(reedsFolder, Vector3.new(rxPos, ryPos, rzPos), palettes, rng)
+			buildWaterReed(reedsFolder, Vector3.new(rxPos, TerrainBuilder.getSurfaceY(rxPos, rzPos, config), rzPos), palettes, rng)
 		end
 	end
 
@@ -1501,7 +1726,7 @@ function Foliage.build(worldFolder: Instance, config: any, rng: Random)
 	}
 
 	for _, p in ipairs(patchList) do
-		local actualY = TerrainBuilder.getHeight(p.Pos.X, p.Pos.Z, config)
+		local actualY = TerrainBuilder.getSurfaceY(p.Pos.X, p.Pos.Z, config)
 		buildFlowerPatch(flowersFolder, Vector3.new(p.Pos.X, actualY, p.Pos.Z), p.Type, p.Count, p.Radius, palettes, rng)
 	end
 

@@ -783,36 +783,43 @@ end
 -- 3. WATER REEDS & LILY PADS
 --------------------------------------------------------------------------------
 local function buildWaterReed(parent: Instance, pos: Vector3, palettes: any, rng: Random)
-	local reedFolder = Instance.new("Folder")
-	reedFolder.Name = "WaterReed"
-	reedFolder.Parent = parent
-
-	local stemH = rng:NextNumber(3.5, 5.0)
-	local tilt = rng:NextNumber(-0.1, 0.1)
-
-	-- Slender green reed stem
-	createCylinder(
-		reedFolder,
-		"Stem",
-		stemH,
-		0.25,
-		CFrame.new(pos.X, pos.Y + stemH / 2, pos.Z) * CFrame.Angles(tilt, rng:NextNumber(0, math.pi * 2), math.rad(90)),
-		Enum.Material.SmoothPlastic,
-		palettes.ReedStem,
-		false
-	)
-
-	-- Dark brown cattail head
-	createCylinder(
-		reedFolder,
-		"CattailHead",
-		1.4,
-		0.65,
-		CFrame.new(pos.X, pos.Y + stemH * 0.85, pos.Z) * CFrame.Angles(tilt, 0, math.rad(90)),
-		Enum.Material.SmoothPlastic,
-		palettes.ReedHead,
-		false
-	)
+	-- A clump of 6-9 slim arching reed leaves, with 1-2 thin cattail stems
+	-- carrying a slender brown head (used to be one thick stick + a block).
+	local clump = Instance.new("Folder")
+	clump.Name = "Reed"
+	clump.Parent = parent
+	local function blade(cf: CFrame, size: Vector3, color: Color3)
+		local w = Instance.new("WedgePart")
+		w.Size = size
+		w.CFrame = cf
+		w.Material = Enum.Material.Grass
+		w.Color = color
+		w.Anchored = true
+		w.CanCollide = false
+		w.CanQuery = false
+		w.CanTouch = false
+		w.CastShadow = false
+		w.Parent = clump
+	end
+	local base = pos - Vector3.new(0, 0.3, 0)
+	for k = 1, rng:NextInteger(6, 9) do
+		local a = k * 2.39996 + rng:NextNumber(-0.3, 0.3)
+		local h = rng:NextNumber(2.2, 3.8)
+		local col = Color3.fromRGB(96, 138, 58):Lerp(Color3.fromRGB(168, 160, 84), rng:NextNumber(0, 0.5))
+		blade(CFrame.new(base) * CFrame.Angles(0, a, 0) * CFrame.Angles(rng:NextNumber(0.1, 0.35), 0, 0) * CFrame.new(0, h / 2, 0), Vector3.new(0.05, h, 0.16), col)
+	end
+	for k = 1, rng:NextInteger(1, 2) do
+		local h = rng:NextNumber(3.2, 4.4)
+		local tilt = CFrame.Angles(rng:NextNumber(-0.12, 0.12), rng:NextNumber(0, 6.28), rng:NextNumber(-0.12, 0.12))
+		local stemCF = CFrame.new(base + Vector3.new(rng:NextNumber(-0.3, 0.3), 0, rng:NextNumber(-0.3, 0.3))) * tilt
+		local stem = createPart(clump, "ReedStem", Vector3.new(0.07, h, 0.07), stemCF * CFrame.new(0, h / 2, 0), Enum.Material.Grass, Color3.fromRGB(112, 132, 66), false)
+		stem.CanQuery = false
+		stem.CastShadow = false
+		local head = createCylinder(clump, "ReedHead", 0.75, 0.2, stemCF * CFrame.new(0, h - 0.55, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Fabric, Color3.fromRGB(104, 70, 44), false)
+		head.CanQuery = false
+		local tip = createPart(clump, "ReedTip", Vector3.new(0.04, 0.45, 0.04), stemCF * CFrame.new(0, h + 0.05, 0), Enum.Material.Grass, Color3.fromRGB(150, 140, 92), false)
+		tip.CanQuery = false
+	end
 end
 
 local function buildWaterLily(parent: Instance, pos: Vector3, palettes: any, rng: Random)

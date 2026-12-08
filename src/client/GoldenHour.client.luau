@@ -65,7 +65,7 @@ type State = {
 local STATES: { [string]: State } = {
 	Cerah = {
 		Cover = 0.42, Density = 0.38, CloudColor = Color3.fromRGB(255, 214, 172),
-		Haze = 1.4, AtmoDensity = 0.26, Glare = 0.9,
+		Haze = 0.9, AtmoDensity = 0.3, Glare = 0.8,
 		Rays = 0.22, Bloom = 0.55, Tint = Color3.fromRGB(255, 232, 206), Saturation = 0.16,
 		Brightness = 3.1, Rain = 0,
 	},
@@ -82,7 +82,7 @@ local STATES: { [string]: State } = {
 		Brightness = 2.3, Rain = 1,
 	},
 }
-local CYCLE = { "Cerah", "Berawan", "Gerimis", "Berawan", "Cerah", "Cerah" }
+local CYCLE = { "Cerah" } -- owner prefers the clear golden-hour sky only
 local HOLD = 120 -- seconds per weather state
 local BLEND = 40 -- seconds to blend into the next one
 
@@ -179,8 +179,12 @@ RunService.RenderStepped:Connect(function()
 	atmosphere.Density = w.AtmoDensity
 	atmosphere.Haze = w.Haze
 	atmosphere.Glare = w.Glare + lowSun * 0.6
-	atmosphere.Color = Color3.fromRGB(255, 196, 140):Lerp(Color3.fromRGB(255, 160, 112), lowSun)
-	atmosphere.Decay = Color3.fromRGB(180, 112, 92):Lerp(Color3.fromRGB(150, 80, 86), lowSun)
+	-- Colour = side facing the sun (warm), Decay = side away from it. The old
+	-- brown decay made a muddy olive band on the horizon under a blue sky;
+	-- a soft dusty-blue/lilac blends rationally into the blue upper sky.
+	atmosphere.Color = Color3.fromRGB(255, 204, 158):Lerp(Color3.fromRGB(255, 176, 128), lowSun)
+	atmosphere.Decay = Color3.fromRGB(150, 170, 196):Lerp(Color3.fromRGB(176, 156, 186), lowSun)
+	atmosphere.Offset = 0.12
 
 	sunRays.Intensity = w.Rays + lowSun * 0.12
 	sunRays.Spread = 0.85
@@ -191,8 +195,6 @@ RunService.RenderStepped:Connect(function()
 	Lighting.Brightness = w.Brightness - lowSun * 0.4
 	Lighting.OutdoorAmbient = Color3.fromRGB(214, 166, 125):Lerp(Color3.fromRGB(196, 136, 118), lowSun)
 	Lighting.FogColor = Color3.fromRGB(244, 182, 128):Lerp(Color3.fromRGB(236, 150, 118), lowSun)
-	Lighting.FogEnd = 1400 - w.Rain * 500
-	Lighting.FogStart = 160 - w.Rain * 60
 
 	grade.TintColor = w.Tint:Lerp(Color3.fromRGB(255, 214, 190), lowSun * 0.5)
 	grade.Saturation = w.Saturation

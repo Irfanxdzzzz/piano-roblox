@@ -23,11 +23,13 @@ Config.BOUNDS = {
 -- Smooth Terrain & HD Water configuration (Revision 2 & 3)
 Config.TERRAIN = {
 	Decoration = true,
-	WaterColor = Color3.fromRGB(38, 142, 212), -- Azure Genshin-like lake blue
-	WaterReflectance = 0.88,
-	WaterTransparency = 0.18,
-	WaterWaveSize = 0.15,
-	WaterWaveSpeed = 9.0,
+	-- Clearer, deeper teal water: you can see the sand shelf near the shore,
+	-- calmer waves, full sky reflection.
+	WaterColor = Color3.fromRGB(28, 104, 120),
+	WaterReflectance = 1.0,
+	WaterTransparency = 0.62,
+	WaterWaveSize = 0.1,
+	WaterWaveSpeed = 6.0,
 	Resolution = 4,
 	MinY = -16,
 	MaxY = 80,

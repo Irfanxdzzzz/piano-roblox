@@ -450,6 +450,39 @@ local function buildWoodenBridge(parent: Instance, config: any)
 		)
 	end
 
+	-- Walking surface. The planks step up and down along the arch, which made
+	-- characters stutter and bounce while crossing. The planks are now visual
+	-- only; a chain of smooth invisible ramps follows the arch exactly.
+	for _, plank in ipairs(bridgeModel:GetChildren()) do
+		if plank:IsA("BasePart") and string.sub(plank.Name, 1, 10) == "DeckPlank_" then
+			plank.CanCollide = false
+		end
+	end
+	local rampSegments = 12
+	for i = 1, rampSegments do
+		local a0, a1 = (i - 1) / rampSegments, i / rampSegments
+		local p0 = Vector3.new(bPos.X, deckTopAt(a0), northZ + a0 * bridgeLength)
+		local p1 = Vector3.new(bPos.X, deckTopAt(a1), northZ + a1 * bridgeLength)
+		local mid = (p0 + p1) * 0.5
+		local ramp = createPart(
+			bridgeModel,
+			"DeckWalkSurface_" .. i,
+			Vector3.new(bridgeWidth - 1.6, 1.0, (p1 - p0).Magnitude + 0.15),
+			CFrame.lookAt(mid, p1) * CFrame.new(0, -0.5, 0),
+			Enum.Material.SmoothPlastic,
+			palettes.WoodPlank,
+			true
+		)
+		ramp.Transparency = 1
+		ramp.CastShadow = false
+		-- clear bank terrain poking up through the deck (it made feet catch)
+		workspace.Terrain:FillBlock(
+			CFrame.lookAt(mid, p1) * CFrame.new(0, 5.05, 0),
+			Vector3.new(bridgeWidth + 1, 10, (p1 - p0).Magnitude + 0.2),
+			Enum.Material.Air
+		)
+	end
+
 	-- Support Log Pylons: from the riverbed up to the underside of the deck
 	for idx, offset in ipairs({
 		Vector2.new(-bridgeWidth / 2 + 1.2, -10),
@@ -1194,7 +1227,7 @@ local function buildCathedral(parent: Instance, config: any)
 	local prevTop = plinthTop
 	for idx = 1, 14 do
 		local lz = 38 + tread * (idx - 0.5)
-		local width = 24 + idx * 2
+		local width = 26
 		local highG, lowG = -math.huge, math.huge
 		for _, lx in ipairs({ -width / 2 + 1, 0, width / 2 - 1 }) do
 			for _, dz in ipairs({ -tread / 2, tread / 2 }) do
@@ -1208,13 +1241,22 @@ local function buildCathedral(parent: Instance, config: any)
 			break -- the ground has come up to the last tread: flight complete
 		end
 		local top = math.max(prevTop - rise, highG + 0.3)
-		local bottom = lowG - 0.8
-		local height = top - bottom
+		-- Graded earth under the tread instead of a tall stone wall per step
+		-- (the stacked walls looked like a broken staircase).
+		local fillBottom = lowG - 2.0
+		local fillTop = top - 0.9
+		if fillTop > fillBottom + 0.5 then
+			workspace.Terrain:FillBlock(
+				toWorld(0, (fillBottom + fillTop) * 0.5, lz),
+				Vector3.new(width + 6, fillTop - fillBottom, tread + 0.6),
+				Enum.Material.Ground
+			)
+		end
 		createPart(
 			cathedralModel,
 			"GrandStep_" .. idx,
-			Vector3.new(width, height, tread + 0.1),
-			toWorld(0, bottom + height * 0.5, lz),
+			Vector3.new(width, 1.2, tread + 0.1),
+			toWorld(0, top - 0.6, lz),
 			Enum.Material.Cobblestone,
 			if idx % 2 == 0 then palettes.StoneAncient else palettes.StoneWeathered
 		)
@@ -1483,24 +1525,23 @@ local function buildCathedral(parent: Instance, config: any)
 	-- Carved stone tympanum relief above door
 	createPart(cathedralModel, "PortalTympanum", Vector3.new(7.5, 3.2, 0.8), toWorld(0, 16.0, 22.8), Enum.Material.Slate, palettes.StoneWeathered)
 
-	-- Heavy ancient timber portal doors
-	createPart(
-		cathedralModel,
-		"TimberDoorLeft",
-		Vector3.new(4.2, 11.5, 0.8),
-		toWorld(-2.2, 8.8, 22.6),
-		Enum.Material.WoodPlanks,
-		palettes.WoodBeamDark
-	)
-	-- Right door slightly ajar into the cathedral
-	createPart(
-		cathedralModel,
-		"TimberDoorRight",
-		Vector3.new(4.2, 11.5, 0.8),
-		toWorld(2.0, 8.8, 22.2, 0, math.rad(22), 0),
-		Enum.Material.WoodPlanks,
-		palettes.WoodBeamDark
-	)
+	-- Heavy ancient timber portal doors, swung wide open inward on their
+	-- hinges so players can walk into the nave (they used to block the portal).
+	for _, side in ipairs({ -1, 1 }) do
+		createPart(
+			cathedralModel,
+			if side < 0 then "TimberDoorLeft" else "TimberDoorRight",
+			Vector3.new(0.8, 11.5, 4.2),
+			toWorld(side * 4.0, 8.8, 20.3),
+			Enum.Material.WoodPlanks,
+			palettes.WoodBeamDark
+		)
+	end
+	-- Facade wall closing the gaps between portal jambs and the towers
+	for _, side in ipairs({ -1, 1 }) do
+		createPart(cathedralModel, "PortalFacade_" .. side, Vector3.new(1.4, 15.0, 1.6), toWorld(side * 6.9, 10.5, 23.3), Enum.Material.Cobblestone, palettes.StoneAncient)
+	end
+	createPart(cathedralModel, "PortalLintelWall", Vector3.new(14.0, 7.0, 1.6), toWorld(0, 21.5, 23.3), Enum.Material.Cobblestone, palettes.StoneAncient)
 
 	----------------------------------------------------------------------------
 	-- F. ROUND ROSE WINDOW (Glowing Warm Neon Glass in Sunset)
@@ -1609,6 +1650,37 @@ local function buildCathedral(parent: Instance, config: any)
 				wLight.Parent = winGlass
 			end
 		end
+	end
+
+	-- Interior: aisle carpet, wooden pews facing the altar, hanging lanterns
+	createPart(cathedralModel, "AisleCarpet", Vector3.new(4.0, 0.1, 52), toWorld(0, 4.25, -6), Enum.Material.Fabric, Color3.fromRGB(128, 38, 42), false)
+	for row = 0, 5 do
+		local lz = 14 - row * 6.5
+		for _, side in ipairs({ -1, 1 }) do
+			local px = side * 7.2
+			createPart(cathedralModel, string.format("PewBack_%d_%d", row, side), Vector3.new(8.0, 2.2, 0.35), toWorld(px, 6.3, lz + 0.95), Enum.Material.WoodPlanks, palettes.WoodDark)
+			for _, lx in ipairs({ -3.6, 3.6 }) do
+				createPart(cathedralModel, string.format("PewLeg_%d_%d_%d", row, side, lx), Vector3.new(0.4, 1.6, 1.6), toWorld(px + lx, 5.0, lz), Enum.Material.Wood, palettes.WoodDark)
+			end
+			local pew = Instance.new("Seat")
+			pew.Name = string.format("Pew_%d_%d", row, side)
+			pew.Size = Vector3.new(8.0, 0.4, 1.8)
+			pew.CFrame = toWorld(px, 5.95, lz)
+			pew.Material = Enum.Material.WoodPlanks
+			pew.Color = palettes.WoodPlank
+			pew.Anchored = true
+			pew.Parent = cathedralModel
+		end
+	end
+	for i, lz in ipairs({ 8, -10, -26 }) do
+		createPart(cathedralModel, "ChandelierChain_" .. i, Vector3.new(0.2, 12, 0.2), toWorld(0, 30, lz), Enum.Material.Metal, palettes.StoneDark, false)
+		local glow = createPart(cathedralModel, "Chandelier_" .. i, Vector3.new(3.0, 1.2, 3.0), toWorld(0, 23.5, lz), Enum.Material.Neon, palettes.GlowLantern, false)
+		glow.CastShadow = false
+		local l = Instance.new("PointLight")
+		l.Color = palettes.GlowLantern
+		l.Brightness = 2.2
+		l.Range = 24
+		l.Parent = glow
 	end
 
 	-- High Altar East Window (Apse)
@@ -2506,8 +2578,8 @@ function Structures.build(worldFolder: Instance, config: any)
 	buildWoodenBridge(structFolder, config)
 	buildLakesideStructures(structFolder, config)
 	buildAncientRuins(structFolder, config)
-	buildFloatingIslands(structFolder, config)
-	buildDistantMountains(structFolder, config)
+	-- Floating sky islands and the ring of distant mountain wedges were removed
+	-- on owner request (they stood in the sea / hung in the sky out of place).
 	buildWhiteDwarfSun(structFolder, config)
 	buildCathedral(structFolder, config)
 	buildDecorProps(structFolder, config)

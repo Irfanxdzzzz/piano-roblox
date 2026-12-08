@@ -484,18 +484,26 @@ function TerrainBuilder.build(worldFolder: Instance, config: any, rng: Random)
 						elseif groundH > voxelBottom then
 							-- Ground surface boundary voxel (marching cubes smooth isosurface)
 							local frac = math.clamp((groundH - voxelBottom) / 4.0, 0.05, 1.0)
-							if groundH < waterLevel then
+							if groundH < waterLevel - 0.8 then
 								-- Submerged bed beneath water
 								materials[vx][vy][vz] = Enum.Material.Sand
 								occupancy[vx][vy][vz] = 1.0
 							else
-								-- Dry land surface
-								materials[vx][vy][vz] = colMat
+								-- Dry land surface. Right at the water line the land is
+								-- raised just above the water instead of leaving a thin
+								-- film of water over sand (feet flickered between
+								-- swimming and walking there).
+								if groundH < waterLevel + 0.6 and voxelTop > waterLevel then
+									frac = math.max(frac, math.clamp((waterLevel + 0.6 - voxelBottom) / 4.0, 0.05, 1.0))
+									materials[vx][vy][vz] = Enum.Material.Sand
+								else
+									materials[vx][vy][vz] = colMat
+								end
 								occupancy[vx][vy][vz] = frac
 							end
 						else
 							-- Above ground: check if within water volume or open air
-							if groundH < waterLevel and voxelBottom < waterLevel then
+							if groundH < waterLevel - 0.8 and voxelBottom < waterLevel then
 								-- HD Realistic Terrain Water voxel
 								materials[vx][vy][vz] = Enum.Material.Water
 								if waterLevel >= voxelTop then

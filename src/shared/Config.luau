@@ -105,8 +105,9 @@ Config.PIANO_NOTES = {
 -- Background music. Put Roblox audio asset ids here (rbxassetid://...) to
 -- play your own tracks in a loop. While this list is empty the game plays a
 -- calm gamelan-style melody built from the piano notes above.
+-- Each track: { Id = "rbxassetid://<number>", Title = "...", Artist = "..." }
 Config.MUSIC = {
-	Tracks = {} :: { string },
+	Tracks = {} :: { { Id: string, Title: string, Artist: string? } },
 	Volume = 0.35,
 }
 

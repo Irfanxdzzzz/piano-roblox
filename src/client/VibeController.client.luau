@@ -18,7 +18,6 @@ local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
 local camera = Workspace.CurrentCamera
-local noteEvent = ReplicatedStorage:WaitForChild("PianoNote")
 local Config = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"))
 
 local function animateLivingWorld(world: Instance)
@@ -185,63 +184,4 @@ if player.Character then
 end
 player.CharacterAdded:Connect(attachAmbientMotes)
 
--- Mobile piano UI is created once and shown only while seated at a piano bench.
-local pianoGui = Instance.new("ScreenGui")
-pianoGui.Name = "PianoKeyboardGui"
-pianoGui.ResetOnSpawn = false
-pianoGui.Enabled = false
-pianoGui.Parent = player:WaitForChild("PlayerGui")
-local keyboardFrame = Instance.new("Frame")
-keyboardFrame.Name = "Keyboard"
-keyboardFrame.AnchorPoint = Vector2.new(0.5, 1)
-keyboardFrame.Position = UDim2.fromScale(0.5, 0.98)
-keyboardFrame.Size = UDim2.fromScale(0.94, 0.22)
-keyboardFrame.BackgroundColor3 = Color3.fromRGB(18, 18, 23)
-keyboardFrame.BackgroundTransparency = 0.08
-keyboardFrame.Parent = pianoGui
-
-local activePiano: Instance? = nil
-local function fireGuiNote(note: string)
-	if activePiano then noteEvent:FireServer(note, activePiano) end
-end
-for index, noteInfo in ipairs(Config.PIANO_NOTES) do
-	local key = Instance.new("TextButton")
-	key.Name = "Key_" .. noteInfo.Name
-	key.Text = noteInfo.Name
-	key.TextScaled = true
-	key.TextColor3 = Color3.fromRGB(25, 25, 28)
-	key.BackgroundColor3 = if string.find(noteInfo.Name, "#") then Color3.fromRGB(22, 22, 25) else Color3.fromRGB(250, 247, 231)
-	key.Position = UDim2.fromScale((index - 1) / 13, if string.find(noteInfo.Name, "#") then 0 else 0.16)
-	key.Size = UDim2.fromScale(if string.find(noteInfo.Name, "#") then 0.075 else 0.075, if string.find(noteInfo.Name, "#") then 0.58 else 0.78)
-	key.ZIndex = if string.find(noteInfo.Name, "#") then 2 else 1
-	key.Parent = keyboardFrame
-	key.Activated:Connect(function() fireGuiNote(noteInfo.Name) end)
-end
-
-local function updatePianoSeat(character: Model)
-	local humanoid = character:FindFirstChildOfClass("Humanoid")
-	local seat = humanoid and humanoid.SeatPart
-	if seat and seat:IsA("Seat") and seat.Name == "PianoBench_Seat" then
-		activePiano = seat:FindFirstAncestor("GrandPiano")
-		pianoGui.Enabled = activePiano ~= nil
-	else
-		activePiano = nil
-		pianoGui.Enabled = false
-	end
-end
-
-local function bindSeat(character: Model)
-	local humanoid = character:WaitForChild("Humanoid", 5)
-	if humanoid then humanoid:GetPropertyChangedSignal("SeatPart"):Connect(function() updatePianoSeat(character) end) end
-end
-if player.Character then bindSeat(player.Character) end
-player.CharacterAdded:Connect(bindSeat)
-
-noteEvent.OnClientEvent:Connect(function(key: Instance)
-	if not key:IsA("BasePart") then return end
-	local original = key.CFrame
-	local down = TweenService:Create(key, TweenInfo.new(0.045), { CFrame = original * CFrame.new(0, -0.12, 0) })
-	local up = TweenService:Create(key, TweenInfo.new(0.12), { CFrame = original })
-	down:Play()
-	down.Completed:Connect(function() up:Play() end)
-end)
+-- (The piano keyboard UI and key animation now live in PianoKeyboard.client.luau.)

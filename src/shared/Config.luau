@@ -155,7 +155,7 @@ Config.ISLAND = {
 }
 
 Config.OCEAN = {
-	Extent = 1216, -- sea covers X/Z in [-Extent, Extent] (32-stud aligned)
+	Extent = 2048, -- sea covers (far enough that its edge sits inside the haze) X/Z in [-Extent, Extent] (32-stud aligned)
 	FloorTop = -8, -- sand seabed below the open sea
 	BoundaryInset = 16, -- invisible wall this far inside the sea edge
 }

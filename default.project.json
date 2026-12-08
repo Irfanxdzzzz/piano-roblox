@@ -1,0 +1,163 @@
+{
+  "name": "GoldenHour",
+  "tree": {
+    "$className": "DataModel",
+    "ReplicatedStorage": {
+      "Shared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "Server": {
+        "$path": "src/server"
+      }
+    },
+    "StarterPlayer": {
+      "$properties": {
+        "LoadCharacterAppearance": true
+      },
+      "StarterPlayerScripts": {
+        "Client": {
+          "$path": "src/client"
+        }
+      }
+    },
+    "Workspace": {
+      "$properties": {
+        "Gravity": 196.2,
+        "FallenPartsDestroyHeight": -200
+      },
+      "Terrain": {
+        "$className": "Terrain",
+        "$properties": {
+          "Decoration": true,
+          "WaterColor": [
+            0.149,
+            0.557,
+            0.831
+          ],
+          "WaterReflectance": 0.88,
+          "WaterTransparency": 0.18,
+          "WaterWaveSize": 0.15,
+          "WaterWaveSpeed": 9.0
+        }
+      },
+      "SpawnLocation": {
+        "$className": "SpawnLocation",
+        "$properties": {
+          "Position": [
+            0,
+            52.6,
+            260
+          ],
+          "Size": [
+            14,
+            1,
+            14
+          ],
+          "Anchored": true,
+          "CanCollide": true,
+          "Transparency": 1,
+          "CastShadow": false,
+          "Duration": 0
+        }
+      },
+      "Trees": {
+        "$path": "assets/trees.rbxmx"
+      }
+    },
+    "Lighting": {
+      "$properties": {
+        "ClockTime": 17.8,
+        "GeographicLatitude": 38,
+        "Brightness": 2.55,
+        "GlobalShadows": true,
+        "Ambient": [
+          0.31,
+          0.25,
+          0.24
+        ],
+        "OutdoorAmbient": [
+          0.69,
+          0.47,
+          0.34
+        ],
+        "ColorShift_Top": [
+          1.0,
+          0.89,
+          0.7
+        ],
+        "ColorShift_Bottom": [
+          0.49,
+          0.33,
+          0.29
+        ],
+        "FogColor": [
+          0.96,
+          0.67,
+          0.45
+        ],
+        "FogStart": 135,
+        "FogEnd": 1050,
+        "EnvironmentDiffuseScale": 0.65,
+        "EnvironmentSpecularScale": 0.65,
+        "ExposureCompensation": 0.06
+      },
+      "Atmosphere": {
+        "$className": "Atmosphere",
+        "$properties": {
+          "Density": 0.34,
+          "Offset": 0.18,
+          "Color": [
+            1.0,
+            0.71,
+            0.46
+          ],
+          "Decay": [
+            0.68,
+            0.36,
+            0.29
+          ],
+          "Glare": 0.58,
+          "Haze": 1.9
+        }
+      },
+      "Bloom": {
+        "$className": "BloomEffect",
+        "$properties": {
+          "Intensity": 0.72,
+          "Size": 28,
+          "Threshold": 1.0
+        }
+      },
+      "SunRays": {
+        "$className": "SunRaysEffect",
+        "$properties": {
+          "Intensity": 0.32,
+          "Spread": 0.9
+        }
+      },
+      "ColorCorrection": {
+        "$className": "ColorCorrectionEffect",
+        "$properties": {
+          "Brightness": 0.025,
+          "Contrast": 0.18,
+          "Saturation": 0.24,
+          "TintColor": [
+            1.0,
+            0.92,
+            0.84
+          ]
+        }
+      },
+      "Sky": {
+        "$className": "Sky",
+        "$properties": {
+          "CelestialBodiesShown": false,
+          "StarCount": 1200
+        }
+      }
+    },
+    "SoundService": {}
+  }
+}

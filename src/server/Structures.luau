@@ -435,109 +435,102 @@ local function buildWoodenBridge(parent: Instance, config: any)
 		return northGround + (southGround - northGround) * alpha + 0.3 + math.sin(alpha * math.pi) * archRise
 	end
 
-	-- Arched bridge deck planks
-	local numPlanks = 20
+	-- Rebuilt so no two parts share a face. Shared faces between the old posts,
+	-- rails and planks fought for the same pixels (z-fighting), which made the
+	-- post feet and rail joints flicker in and out as the camera moved.
+	--   * planks tilt with the arch and leave a small gap between each other
+	--   * a curved stringer beam runs under each deck edge
+	--   * posts are thinner than the rail, start inside the stringer and end
+	--     inside a post cap, so every joint is a real overlap, never flush
+	local function slopeAt(alpha: number): number
+		local e = 0.01
+		return (deckTopAt(alpha + e) - deckTopAt(alpha - e)) / (2 * e * bridgeLength)
+	end
+
+	local numPlanks = 19
+	local pitch = bridgeLength / numPlanks
 	for i = 1, numPlanks do
-		local alpha = (i - 1) / (numPlanks - 1)
+		local alpha = (i - 0.5) / numPlanks
 		local pZ = northZ + alpha * bridgeLength
+		local tilt = math.atan(slopeAt(alpha))
 		createPart(
 			bridgeModel,
 			"DeckPlank_" .. i,
-			Vector3.new(bridgeWidth, plankThickness, 1.8),
-			CFrame.new(bPos.X, deckTopAt(alpha) - plankThickness / 2, pZ),
+			Vector3.new(bridgeWidth, plankThickness, pitch - 0.14),
+			CFrame.new(bPos.X, deckTopAt(alpha) - plankThickness / 2, pZ) * CFrame.Angles(-tilt, 0, 0),
 			Enum.Material.WoodPlanks,
 			if i % 2 == 0 then palettes.WoodPlank else palettes.WoodWarm
 		)
 	end
 
-	-- Walking surface. The planks step up and down along the arch, which made
-	-- characters stutter and bounce while crossing. The planks are now visual
-	-- only; a chain of smooth invisible ramps follows the arch exactly.
-	for _, plank in ipairs(bridgeModel:GetChildren()) do
-		if plank:IsA("BasePart") and string.sub(plank.Name, 1, 10) == "DeckPlank_" then
-			plank.CanCollide = false
+	-- under-deck stringers (one curved beam per side, in short straight runs)
+	local runs = 10
+	for _, side in ipairs({ -1, 1 }) do
+		local sx = bPos.X + side * (bridgeWidth / 2 + 0.35)
+		for i = 1, runs do
+			local a0, a1 = (i - 1) / runs, i / runs
+			local p0 = Vector3.new(sx, deckTopAt(a0) - 0.75, northZ + a0 * bridgeLength)
+			local p1 = Vector3.new(sx, deckTopAt(a1) - 0.75, northZ + a1 * bridgeLength)
+			createPart(bridgeModel, "Stringer_" .. side .. "_" .. i, Vector3.new(0.7, 1.3, (p1 - p0).Magnitude + 0.5), CFrame.lookAt((p0 + p1) / 2, p1), Enum.Material.Wood, palettes.WoodDark)
 		end
 	end
+
+	-- Support Log Pylons: from the riverbed up into the stringers
+	for idx, offset in ipairs({
+		Vector2.new(-bridgeWidth / 2 - 0.35, -10),
+		Vector2.new(bridgeWidth / 2 + 0.35, -10),
+		Vector2.new(-bridgeWidth / 2 - 0.35, 10),
+		Vector2.new(bridgeWidth / 2 + 0.35, 10),
+	}) do
+		local px, pz = bPos.X + offset.X, bPos.Z + offset.Y
+		local top = deckTopAt((pz - northZ) / bridgeLength) - 0.9
+		local bottom = TerrainBuilder.getSurfaceY(px, pz, config) - 2.0
+		local length = math.max(top - bottom, 2.0)
+		createCylinder(bridgeModel, "BridgePylon_" .. idx, length, 1.6, CFrame.new(px, bottom + length / 2, pz) * CFrame.Angles(0, 0, math.rad(90)), Enum.Material.Wood, palettes.WoodDark)
+	end
+
+	-- Handrails: posts rise from the stringers through a cap; the rail runs
+	-- cap to cap on top of the posts.
+	for side = -1, 1, 2 do
+		local sideX = bPos.X + side * (bridgeWidth / 2 + 0.35)
+		local numPosts = 8
+		local prev: Vector3? = nil
+		for p = 1, numPosts do
+			local alpha = (p - 1) / (numPosts - 1)
+			local postZ = northZ + alpha * bridgeLength
+			local deckTop = deckTopAt(alpha)
+			local railY = deckTop + 3.0
+			local bottom = deckTop - 1.3
+			createPart(bridgeModel, "BridgePost_" .. side .. "_" .. p, Vector3.new(0.62, railY - bottom, 0.62), CFrame.new(sideX, (railY + bottom) / 2, postZ), Enum.Material.Wood, palettes.WoodDark)
+			createPart(bridgeModel, "BridgePostCap_" .. side .. "_" .. p, Vector3.new(1.05, 0.5, 1.05), CFrame.new(sideX, railY + 0.18, postZ), Enum.Material.Wood, palettes.WoodBeamDark)
+			local railPoint = Vector3.new(sideX, railY, postZ)
+			if prev then
+				local mid = (prev + railPoint) / 2
+				createPart(bridgeModel, "BridgeHandrail_" .. side .. "_" .. p, Vector3.new(0.82, 0.7, (railPoint - prev).Magnitude - 0.2), CFrame.lookAt(mid, railPoint), Enum.Material.WoodPlanks, palettes.WoodWarm)
+				-- mid rail a little lower, also cap to cap
+				local m0, m1 = prev - Vector3.new(0, 1.35, 0), railPoint - Vector3.new(0, 1.35, 0)
+				createPart(bridgeModel, "BridgeMidRail_" .. side .. "_" .. p, Vector3.new(0.4, 0.36, (m1 - m0).Magnitude - 0.1), CFrame.lookAt((m0 + m1) / 2, m1), Enum.Material.Wood, palettes.WoodDark)
+			end
+			prev = railPoint
+		end
+	end
+
+	-- Walking surface: smooth invisible ramps along the arch (no stepping)
 	local rampSegments = 12
 	for i = 1, rampSegments do
 		local a0, a1 = (i - 1) / rampSegments, i / rampSegments
 		local p0 = Vector3.new(bPos.X, deckTopAt(a0), northZ + a0 * bridgeLength)
 		local p1 = Vector3.new(bPos.X, deckTopAt(a1), northZ + a1 * bridgeLength)
 		local mid = (p0 + p1) * 0.5
-		local ramp = createPart(
-			bridgeModel,
-			"DeckWalkSurface_" .. i,
-			Vector3.new(bridgeWidth - 1.6, 1.0, (p1 - p0).Magnitude + 0.15),
-			CFrame.lookAt(mid, p1) * CFrame.new(0, -0.5, 0),
-			Enum.Material.SmoothPlastic,
-			palettes.WoodPlank,
-			true
-		)
-		ramp.CanQuery = false -- camera must not collide with the invisible ramp
+		local ramp = createPart(bridgeModel, "DeckWalkSurface_" .. i, Vector3.new(bridgeWidth - 1.6, 1.0, (p1 - p0).Magnitude + 0.15), CFrame.lookAt(mid, p1) * CFrame.new(0, -0.48, 0), Enum.Material.SmoothPlastic, palettes.WoodPlank, true)
 		ramp.Transparency = 1
 		ramp.CastShadow = false
-		-- clear bank terrain poking up through the deck (it made feet catch)
-		workspace.Terrain:FillBlock(
-			CFrame.lookAt(mid, p1) * CFrame.new(0, 5.05, 0),
-			Vector3.new(bridgeWidth + 1, 10, (p1 - p0).Magnitude + 0.2),
-			Enum.Material.Air
-		)
+		ramp.CanQuery = false
+		workspace.Terrain:FillBlock(CFrame.lookAt(mid, p1) * CFrame.new(0, 5.05, 0), Vector3.new(bridgeWidth + 2, 10, (p1 - p0).Magnitude + 0.2), Enum.Material.Air)
 	end
-
-	-- Support Log Pylons: from the riverbed up to the underside of the deck
-	for idx, offset in ipairs({
-		Vector2.new(-bridgeWidth / 2 + 1.2, -10),
-		Vector2.new(bridgeWidth / 2 - 1.2, -10),
-		Vector2.new(-bridgeWidth / 2 + 1.2, 10),
-		Vector2.new(bridgeWidth / 2 - 1.2, 10),
-	}) do
-		local px, pz = bPos.X + offset.X, bPos.Z + offset.Y
-		local top = deckTopAt((pz - northZ) / bridgeLength) - plankThickness
-		local bottom = TerrainBuilder.getSurfaceY(px, pz, config) - 2.0
-		local length = math.max(top - bottom, 2.0)
-		createCylinder(
-			bridgeModel,
-			"BridgePylon_" .. idx,
-			length,
-			2.4,
-			CFrame.new(px, bottom + length / 2, pz) * CFrame.Angles(0, 0, math.rad(90)),
-			Enum.Material.Wood,
-			palettes.WoodDark
-		)
-	end
-
-	-- Handrails & Balusters: posts stand on the deck, rails follow the arch
-	for side = -1, 1, 2 do
-		local sideX = bPos.X + side * (bridgeWidth / 2 - 0.7)
-		local numPosts = 8
-		local prevTopPoint: Vector3? = nil
-		for p = 1, numPosts do
-			local alpha = (p - 1) / (numPosts - 1)
-			local postZ = northZ + alpha * bridgeLength
-			local deckTop = deckTopAt(alpha)
-
-			createPart(
-				bridgeModel,
-				"BridgePost_" .. side .. "_" .. p,
-				Vector3.new(0.9, 3.4, 0.9),
-				CFrame.new(sideX, deckTop + 1.7, postZ),
-				Enum.Material.Wood,
-				palettes.WoodDark
-			)
-
-			local railPoint = Vector3.new(sideX, deckTop + 3.0, postZ)
-			if prevTopPoint then
-				local mid = (prevTopPoint + railPoint) * 0.5
-				createPart(
-					bridgeModel,
-					"BridgeHandrail_" .. side .. "_" .. p,
-					Vector3.new(0.9, 0.9, (railPoint - prevTopPoint).Magnitude),
-					CFrame.lookAt(mid, railPoint),
-					Enum.Material.WoodPlanks,
-					palettes.WoodWarm
-				)
-			end
-			prevTopPoint = railPoint
+	for _, plank in ipairs(bridgeModel:GetChildren()) do
+		if plank:IsA("BasePart") and string.sub(plank.Name, 1, 10) == "DeckPlank_" then
+			plank.CanCollide = false
 		end
 	end
 

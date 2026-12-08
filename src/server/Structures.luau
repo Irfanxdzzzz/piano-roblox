@@ -2585,17 +2585,58 @@ end
 local function buildSawah(parent: Instance, name: string, x0: number, z0: number, cols: number, rows: number, config: any)
 	local model = newPropModel(parent, name)
 	local plot = 7
+	local water = config.POSITIONS.WaterLevel
+	local rng = Random.new(4242)
 	for c = 0, cols - 1 do
 		for r = 0, rows - 1 do
 			local cx, cz = x0 + c * plot, z0 + r * plot
-			local gy = footGroundY(cx, cz, plot * 0.5, plot * 0.5, config)
-			createPart(model, name .. "_Pematang", Vector3.new(plot, 1.2, plot), CFrame.new(cx, gy - 0.3, cz), Enum.Material.Ground, JAVA.Pematang)
-			local water = createPart(model, name .. "_Air", Vector3.new(plot - 1.0, 0.2, plot - 1.0), CFrame.new(cx, gy + 0.32, cz), Enum.Material.Glass, JAVA.Paddy, false)
-			water.Transparency = 0.25
-			for i = -1, 1 do
-				for j = -1, 1 do
-					local tuft = createPart(model, name .. "_Padi", Vector3.new(0.5, 1.1, 0.5), CFrame.new(cx + i * 1.8, gy + 0.9, cz + j * 1.8) * CFrame.Angles(0, (i + j) * 0.6, 0), Enum.Material.Grass, if (c + r) % 3 == 0 then JAVA.RiceGold else JAVA.Rice, false)
-					tuft.CastShadow = false
+			-- only on dry, fairly level ground (plots used to hang over the lake)
+			local lo, hi = math.huge, -math.huge
+			for _, o in ipairs({ Vector2.new(-3, -3), Vector2.new(3, -3), Vector2.new(-3, 3), Vector2.new(3, 3), Vector2.zero }) do
+				local g = TerrainBuilder.getSurfaceY(cx + o.X, cz + o.Y, config)
+				lo = math.min(lo, g)
+				hi = math.max(hi, g)
+			end
+			if lo > water + 1.0 and hi - lo < 2.2 then
+				local gy = hi
+				-- earth dike sunk into the ground on every side
+				createPart(model, name .. "_Pematang", Vector3.new(plot, gy - lo + 1.6, plot), CFrame.new(cx, (gy + lo) * 0.5 - 0.5, cz), Enum.Material.Ground, JAVA.Pematang)
+				local pond = createPart(model, name .. "_Air", Vector3.new(plot - 1.0, 0.12, plot - 1.0), CFrame.new(cx, gy + 0.32, cz), Enum.Material.Glass, Color3.fromRGB(86, 120, 104), false)
+				pond.Transparency = 0.35
+				pond.Reflectance = 0.15
+				-- rice hills: each hill is a bundle of thin arching blades,
+				-- ripening plots get golden grain heads that droop
+				local ripe = (c + r) % 3 == 0
+				for i = -1, 1 do
+					for j = -1, 1 do
+						local hx = cx + i * 1.9 + rng:NextNumber(-0.25, 0.25)
+						local hz = cz + j * 1.9 + rng:NextNumber(-0.25, 0.25)
+						for k = 1, 7 do
+							local a = k * 2.39996 + rng:NextNumber(-0.3, 0.3)
+							local h = rng:NextNumber(1.3, 2.1)
+							local lean = rng:NextNumber(0.12, 0.38)
+							local col = if ripe then Color3.fromRGB(176, 170, 74):Lerp(Color3.fromRGB(122, 150, 58), rng:NextNumber(0, 0.4)) else Color3.fromRGB(92, 150, 54):Lerp(Color3.fromRGB(140, 178, 70), rng:NextNumber(0, 1))
+							local bladeCF = CFrame.new(hx, gy + 0.3, hz) * CFrame.Angles(0, a, 0) * CFrame.Angles(lean, 0, 0) * CFrame.new(0, h / 2, 0)
+							local blade = Instance.new("WedgePart")
+							blade.Name = "PadiDaun"
+							blade.Size = Vector3.new(0.05, h, 0.12)
+							blade.CFrame = bladeCF
+							blade.Material = Enum.Material.Grass
+							blade.Color = col
+							blade.Anchored = true
+							blade.CanCollide = false
+							blade.CanQuery = false
+							blade.CanTouch = false
+							blade.CastShadow = false
+							blade.Parent = model
+							if ripe and k % 2 == 0 then
+								local tip = bladeCF * CFrame.new(0, h / 2, 0)
+								local grain = createPart(model, "PadiBulir", Vector3.new(0.16, 0.16, 0.6), tip * CFrame.Angles(math.rad(55), 0, 0) * CFrame.new(0, 0, -0.25), Enum.Material.Sand, Color3.fromRGB(214, 176, 82), false)
+								grain.CanQuery = false
+								grain.CastShadow = false
+							end
+						end
+					end
 				end
 			end
 		end
@@ -2673,8 +2714,8 @@ local function buildJavaneseWorld(parent: Instance, config: any)
 	buildGubug(folder, "GubugPandang", pos.RuinsWatchtower.X, pos.RuinsWatchtower.Z, math.pi, config)
 
 	-- Sawah in the meadow east of the spawn trail
-	buildSawah(folder, "Sawah", 46, 118, 4, 3, config)
-	buildGubug(folder, "GubugSawah", 82, 132, -math.pi / 2, config)
+	buildSawah(folder, "Sawah", -112, 150, 4, 3, config)
+	buildGubug(folder, "GubugSawah", -76, 164, -math.pi / 2, config)
 
 	-- Coconut palms around the lake shore
 	local lake = pos.LakeCenter

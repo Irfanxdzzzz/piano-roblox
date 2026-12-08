@@ -1,0 +1,32 @@
+{
+ "models": {
+  "Oak": {
+   "assetId": "135451632648880",
+   "assetType": "Model",
+   "creator": "10309221053",
+   "moderation": "Approved",
+   "name": "AnomalyRush Tree Oak vE"
+  },
+  "Birch": {
+   "assetId": "129700818857050",
+   "assetType": "Model",
+   "creator": "10309221053",
+   "moderation": "Approved",
+   "name": "AnomalyRush Tree Birch vE"
+  },
+  "Pine": {
+   "assetId": "100611469820871",
+   "assetType": "Model",
+   "creator": "10309221053",
+   "moderation": "Approved",
+   "name": "AnomalyRush Tree Pine vE"
+  },
+  "Willow": {
+   "assetId": "118254767636924",
+   "assetType": "Model",
+   "creator": "10309221053",
+   "moderation": "Approved",
+   "name": "AnomalyRush Tree Willow vG"
+  }
+ }
+}

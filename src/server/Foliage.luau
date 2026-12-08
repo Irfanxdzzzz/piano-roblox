@@ -1102,13 +1102,13 @@ end
 local SUN_DIR = Vector3.new(-0.84, 0.18, -0.5).Unit
 
 local SPECIES_LOOK = {
-	Oak = { H = 18, Trunk = 1.9, Spread = 0.95, Limbs = 5, Clumps = 5, ClumpR = 2.3, CrownY = 0.55,
+	Oak = { Species = "Oak", H = 18, Trunk = 1.9, Spread = 0.95, Limbs = 5, Clumps = 5, ClumpR = 2.3, CrownY = 0.55,
 		Bark = Color3.fromRGB(92, 70, 52), Dark = Color3.fromRGB(46, 78, 38), Mid = Color3.fromRGB(78, 122, 52), Lit = Color3.fromRGB(150, 168, 70) },
-	Birch = { H = 20, Trunk = 1.2, Spread = 0.7, Limbs = 5, Clumps = 4, ClumpR = 1.9, CrownY = 0.6,
+	Birch = { Species = "Birch", H = 20, Trunk = 1.2, Spread = 0.7, Limbs = 5, Clumps = 4, ClumpR = 1.9, CrownY = 0.6,
 		Bark = Color3.fromRGB(214, 206, 190), Dark = Color3.fromRGB(150, 110, 44), Mid = Color3.fromRGB(206, 150, 60), Lit = Color3.fromRGB(246, 198, 92) },
-	Pine = { H = 24, Trunk = 1.5, Spread = 0.42, Limbs = 9, Clumps = 3, ClumpR = 1.9, CrownY = 0.25,
+	Pine = { Species = "Pine", H = 24, Trunk = 1.5, Spread = 0.42, Limbs = 9, Clumps = 3, ClumpR = 1.9, CrownY = 0.25,
 		Bark = Color3.fromRGB(86, 60, 44), Dark = Color3.fromRGB(26, 54, 36), Mid = Color3.fromRGB(42, 84, 50), Lit = Color3.fromRGB(96, 130, 60) },
-	Willow = { H = 15, Trunk = 2.0, Spread = 1.1, Limbs = 6, Clumps = 6, ClumpR = 2.0, CrownY = 0.6,
+	Willow = { Species = "Willow", H = 15, Trunk = 2.0, Spread = 1.1, Limbs = 6, Clumps = 6, ClumpR = 2.0, CrownY = 0.6,
 		Bark = Color3.fromRGB(98, 80, 58), Dark = Color3.fromRGB(78, 98, 44), Mid = Color3.fromRGB(128, 150, 62), Lit = Color3.fromRGB(196, 190, 86) },
 }
 
@@ -1130,33 +1130,83 @@ local function limb(parent: Instance, a: Vector3, b: Vector3, d0: number, color:
 	p.Parent = parent
 end
 
+-- Real leaf textures (alpha-cutout leaf clusters + bark) that are already
+-- uploaded to the owner's account for the old mesh trees. Leaves are built as
+-- "leaf cards": thin invisible plates carrying the leaf-cluster image on both
+-- faces, crossed at random angles, so the crown is made of actual leaf
+-- silhouettes with see-through gaps instead of solid green balls.
+local LEAF_TEX = {
+	Oak = "rbxassetid://80363619193434",
+	Birch = "rbxassetid://85582802192824",
+	Pine = "rbxassetid://122625942955215",
+	Willow = "rbxassetid://131600621448074",
+}
+local BARK_TEX = {
+	Oak = "rbxassetid://127448893749288",
+	Birch = "rbxassetid://118071316770021",
+	Pine = "rbxassetid://127209079231556",
+	Willow = "rbxassetid://127448893749288",
+}
+
+local function leafCard(parent: Instance, cf: CFrame, size: number, texture: string, tint: Color3)
+	local card = Instance.new("Part")
+	card.Name = "LeafCard"
+	card.Size = Vector3.new(size, 0.05, size)
+	card.CFrame = cf
+	card.Transparency = 1
+	card.Anchored = true
+	card.CanCollide = false
+	card.CanQuery = false
+	card.CanTouch = false
+	card.CastShadow = true
+	card.Parent = parent
+	for _, face in ipairs({ Enum.NormalId.Top, Enum.NormalId.Bottom }) do
+		local decal = Instance.new("Decal")
+		decal.Texture = texture
+		decal.Face = face
+		decal.Color3 = tint
+		decal.Parent = card
+	end
+end
+
 local function leafClump(parent: Instance, pos: Vector3, r: number, look: any, centre: Vector3, crownR: number, rng: Random)
-	-- shading: height in crown + facing the sun + distance from crown centre
+	-- light: higher, further out and sun-facing clumps are warmer/brighter
 	local rel = pos - centre
 	local outward = if rel.Magnitude > 0 then math.clamp(rel.Magnitude / crownR, 0, 1) else 0
 	local up = math.clamp(rel.Y / crownR * 0.5 + 0.5, 0, 1)
-	local sun = math.clamp((rel.Unit:Dot(SUN_DIR) + 1) * 0.5, 0, 1)
-	local light = math.clamp(outward * 0.35 + up * 0.4 + sun * 0.35 - 0.1, 0, 1)
-	local col = if light < 0.5 then look.Dark:Lerp(look.Mid, light * 2) else look.Mid:Lerp(look.Lit, (light - 0.5) * 2)
-	col = jitterColor(col, rng, 0.025)
+	local sun = if rel.Magnitude > 0 then math.clamp((rel.Unit:Dot(SUN_DIR) + 1) * 0.5, 0, 1) else 0.5
+	local light = math.clamp(outward * 0.3 + up * 0.4 + sun * 0.4 - 0.05, 0, 1)
+	-- tint multiplies the real texture: deep shade inside, warm sunlit outside
+	local tint = Color3.fromRGB(120, 132, 110):Lerp(Color3.fromRGB(255, 236, 196), light)
+	local texture = LEAF_TEX[look.Species] or LEAF_TEX.Oak
 
-	-- each clump = 2 irregular overlapping lobes (not one perfect sphere)
-	for k = 1, 2 do
-		local lobe = Instance.new("Part")
-		lobe.Name = "Leaves"
-		lobe.Shape = Enum.PartType.Ball
-		local s = r * (if k == 1 then 2 else 1.4) * rng:NextNumber(0.85, 1.1)
-		lobe.Size = Vector3.new(s * rng:NextNumber(1.0, 1.25), s * rng:NextNumber(0.65, 0.85), s * rng:NextNumber(1.0, 1.25))
-		local off = if k == 1 then Vector3.zero else Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(-0.4, 0.5), rng:NextNumber(-1, 1)) * r * 0.7
-		lobe.CFrame = CFrame.new(pos + off) * CFrame.Angles(rng:NextNumber(-0.3, 0.3), rng:NextNumber(0, 6.28), rng:NextNumber(-0.3, 0.3))
-		lobe.Material = LEAF_MATERIAL
-		lobe.Color = if k == 1 then col else shadeColor(col, -0.03)
-		lobe.Anchored = true
-		lobe.CanCollide = false
-		lobe.CanQuery = false
-		lobe.CanTouch = false
-		lobe.CastShadow = true
-		lobe.Parent = parent
+	local cards = 3
+	for k = 1, cards do
+		local off = Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(-0.5, 0.5), rng:NextNumber(-1, 1)) * r * 0.45
+		local orient = CFrame.Angles(rng:NextNumber(-1.2, 1.2), (k / cards) * math.pi + rng:NextNumber(-0.4, 0.4), rng:NextNumber(-1.2, 1.2))
+		if look.Species == "Willow" then
+			orient = CFrame.Angles(math.rad(90) + rng:NextNumber(-0.3, 0.3), (k / cards) * math.pi, 0) -- hanging curtains
+		end
+		leafCard(parent, CFrame.new(pos + off) * orient, r * 2.4 * rng:NextNumber(0.85, 1.15), texture, tint)
+	end
+end
+
+local function applyBark(model: Instance, species: string)
+	local tex = BARK_TEX[species]
+	if not tex then return end
+	for _, p in ipairs(model:GetChildren()) do
+		if p:IsA("BasePart") and p.Name == "Wood" then
+			local d = p.Size.Y
+			for _, face in ipairs({ Enum.NormalId.Front, Enum.NormalId.Back, Enum.NormalId.Top, Enum.NormalId.Bottom }) do
+				local t = Instance.new("Texture")
+				t.Texture = tex
+				t.Face = face
+				t.StudsPerTileU = math.max(d * 2.2, 1)
+				t.StudsPerTileV = math.max(d * 2.2, 1)
+				t.Color3 = p.Color:Lerp(Color3.new(1, 1, 1), 0.55)
+				t.Parent = p
+			end
+		end
 	end
 end
 
@@ -1221,7 +1271,8 @@ local function buildCinematicTree(parent: Instance, pos: Vector3, scale: number,
 			local tdir = Vector3.new(math.cos(th), rng:NextNumber(0.1, 0.7) + (if species == "Willow" then -0.5 else 0), math.sin(th)).Unit
 			local ttip = tw + tdir * reach * rng:NextNumber(0.3, 0.5)
 			limb(model, tw, ttip, D * 0.16, barkDark, false)
-			for _ = 1, look.Clumps // 2 + 1 do
+			local perTwig = if species == "Pine" then 2 else 1
+			for _ = 1, perTwig do
 				local cp = ttip + Vector3.new(rng:NextNumber(-1, 1), rng:NextNumber(-0.4, 0.8), rng:NextNumber(-1, 1)) * look.ClumpR * scale * 0.7
 				if species == "Willow" then cp -= Vector3.new(0, rng:NextNumber(0.5, 2.5) * scale, 0) end
 				leafClump(model, cp, look.ClumpR * scale * rng:NextNumber(0.8, 1.15), look, crownCentre, crownR, rng)
@@ -1241,6 +1292,7 @@ local function buildCinematicTree(parent: Instance, pos: Vector3, scale: number,
 			leafClump(model, trunkPts[#trunkPts] + Vector3.new(0, k * 1.4 * scale - 2.5 * scale, 0), look.ClumpR * scale * (1.1 - k * 0.22), look, crownCentre, crownR, rng)
 		end
 	end
+	applyBark(model, species)
 	return model
 end
 
@@ -1249,11 +1301,9 @@ local function buildCinematicBush(parent: Instance, pos: Vector3, scale: number,
 	local model = Instance.new("Model")
 	model.Name = "Bush"
 	model.Parent = parent
-	local look = {
-		Dark = Color3.fromRGB(44, 74, 36), Mid = Color3.fromRGB(80, 120, 50), Lit = Color3.fromRGB(148, 166, 70),
-	}
+	local look = { Species = "Oak" }
 	local centre = pos + Vector3.new(0, 1.2 * scale, 0)
-	for _ = 1, 7 do
+	for _ = 1, 4 do
 		local a = rng:NextNumber(0, math.pi * 2)
 		local rr = math.sqrt(rng:NextNumber(0, 1)) * 1.6 * scale
 		local cp = pos + Vector3.new(math.cos(a) * rr, rng:NextNumber(0.5, 1.6) * scale, math.sin(a) * rr)

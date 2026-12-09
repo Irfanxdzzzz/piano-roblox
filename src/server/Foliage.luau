@@ -1474,6 +1474,9 @@ local function treeSiteOk(config: any, x: number, z: number, checkSlope: boolean
 	if config.ISLAND and TerrainBuilder.getCoastDistance(x, z, config) < config.ISLAND.CoastWidth + 10 then
 		return false, 0
 	end
+	if TerrainBuilder.getDistanceToPaths(x, z) < 6.5 then
+		return false, 0 -- keep the footpaths clear
+	end
 	local g = TerrainBuilder.getSurfaceY(x, z, config)
 	if checkSlope then
 		for _, o in ipairs({ Vector2.new(2.5, 0), Vector2.new(-2.5, 0), Vector2.new(0, 2.5), Vector2.new(0, -2.5) }) do

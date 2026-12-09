@@ -33,8 +33,8 @@ gui.Parent = playerGui
 local button = Instance.new("ImageButton")
 button.Name = "SprintButton"
 button.AnchorPoint = Vector2.new(0.5, 0.5)
-button.BackgroundColor3 = Color3.fromRGB(0, 0, 0)
-button.BackgroundTransparency = 0.5
+button.BackgroundColor3 = Color3.fromRGB(46, 30, 20) -- same warm dark glass as the jump button
+button.BackgroundTransparency = 0.45
 button.AutoButtonColor = false
 button.Image = ""
 button.Size = UDim2.fromOffset(70, 70)
@@ -47,9 +47,23 @@ Instance.new("UICorner", button).CornerRadius = UDim.new(1, 0)
 local ring = Instance.new("UIStroke")
 -- Same look as Roblox's jump button: dark glass disc with a soft light ring
 ring.Thickness = 2
-ring.Color = Color3.fromRGB(255, 255, 255)
-ring.Transparency = 0.45
+ring.Color = Color3.fromRGB(214, 196, 176)
+ring.Transparency = 0.25
 ring.Parent = button
+
+-- inner ring, like the jump button's double outline
+local innerRing = Instance.new("Frame")
+innerRing.AnchorPoint = Vector2.new(0.5, 0.5)
+innerRing.Position = UDim2.fromScale(0.5, 0.5)
+innerRing.Size = UDim2.new(1, -8, 1, -8)
+innerRing.BackgroundTransparency = 1
+innerRing.Parent = button
+Instance.new("UICorner", innerRing).CornerRadius = UDim.new(1, 0)
+local innerStroke = Instance.new("UIStroke")
+innerStroke.Thickness = 1.5
+innerStroke.Color = Color3.fromRGB(214, 196, 176)
+innerStroke.Transparency = 0.55
+innerStroke.Parent = innerRing
 
 local Icons = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Icons"))
 local iconBox = Instance.new("Frame")
@@ -58,7 +72,7 @@ iconBox.AnchorPoint = Vector2.new(0.5, 0.5)
 iconBox.Position = UDim2.fromScale(0.5, 0.5)
 iconBox.Size = UDim2.fromScale(0.62, 0.62)
 iconBox.Parent = button
-local runner = Icons.runner(iconBox, Color3.fromRGB(255, 255, 255))
+local runner = Icons.runner(iconBox, Color3.fromRGB(222, 206, 188))
 
 local scale = Instance.new("UIScale")
 scale.Parent = button
@@ -80,15 +94,13 @@ end
 local function refresh()
 	button.Visible = UserInputService.TouchEnabled and not seated
 	local on = sprinting
-	-- active: the glass brightens (white tint) and the ring gets solid;
-	-- the white runner icon stays clearly visible in both states
-	TweenService:Create(button, TweenInfo.new(0.18), {
-		BackgroundColor3 = if on then Color3.fromRGB(255, 255, 255) else Color3.fromRGB(0, 0, 0),
-		BackgroundTransparency = if on then 0.62 else 0.5,
-	}):Play()
-	TweenService:Create(ring, TweenInfo.new(0.18), { Transparency = if on then 0.05 else 0.45, Thickness = if on then 2.5 else 2 }):Play()
+	-- Active state stays the same dark glass (no white fill): the rings and
+	-- the icon just get brighter, and the button grows a touch.
+	TweenService:Create(button, TweenInfo.new(0.18), { BackgroundTransparency = if on then 0.3 else 0.45 }):Play()
+	TweenService:Create(ring, TweenInfo.new(0.18), { Transparency = if on then 0 else 0.25, Color = if on then Color3.fromRGB(255, 240, 220) else Color3.fromRGB(214, 196, 176) }):Play()
+	TweenService:Create(innerStroke, TweenInfo.new(0.18), { Transparency = if on then 0.2 else 0.55 }):Play()
 	TweenService:Create(scale, TweenInfo.new(0.18), { Scale = if on then 1.05 else 1 }):Play()
-	Icons.recolor(runner, Color3.fromRGB(255, 255, 255))
+	Icons.recolor(runner, if on then Color3.fromRGB(255, 250, 240) else Color3.fromRGB(222, 206, 188))
 	if humanoid then
 		TweenService:Create(humanoid, TweenInfo.new(0.25), { WalkSpeed = if on then SPRINT_SPEED else WALK_SPEED }):Play()
 	end

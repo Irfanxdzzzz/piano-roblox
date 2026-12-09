@@ -63,6 +63,29 @@ function WorldGenerator.generate(): (number, number, number)
 		Foliage.build(worldFolder, Config, rng)
 	end)
 
+	-- 5b. Lamp balance. Point lights were authored at 2-3.2 brightness with
+	-- 16-28 stud range, which at high graphics quality turned any character
+	-- standing near a lantern into a glowing white blob. Every lamp is brought
+	-- down to a natural level: soft warm light that falls off within a few
+	-- metres, casting shadows so it does not leak through walls and bodies.
+	runStep("LampBalance", function()
+		local count = 0
+		for _, d in ipairs(worldFolder:GetDescendants()) do
+			if d:IsA("PointLight") or d:IsA("SpotLight") or d:IsA("SurfaceLight") then
+				local light = d :: any
+				light.Brightness = math.clamp(light.Brightness * 0.32, 0.25, 0.75)
+				light.Range = math.clamp(light.Range * 0.6, 6, 12)
+				light.Shadows = true
+				count += 1
+			elseif d:IsA("BasePart") and d.Material == Enum.Material.Neon then
+				-- flames and glass keep a gentle glow without flooding the bloom
+				local c = d.Color
+				d.Color = Color3.new(c.R * 0.82, c.G * 0.82, c.B * 0.82)
+			end
+		end
+		print(string.format("[GoldenHour] Lamp balance applied to %d lights", count))
+	end)
+
 	-- 6. Setup SpawnLocation on the Elevated Hilltop Viewpoint
 	local spawnLoc = Workspace:FindFirstChild("SpawnLocation")
 	if not spawnLoc or not spawnLoc:IsA("SpawnLocation") then

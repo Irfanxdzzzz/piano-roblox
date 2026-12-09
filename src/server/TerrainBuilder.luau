@@ -180,15 +180,47 @@ local PATH_NODES = {
 	Vector3.new(110, 48.0, -260),
 }
 
+-- Footpaths follow ROUTES (chains of PATH_NODES) as continuous lines, so the
+-- worn-earth trail actually links spawn, bridge, village, lake, joglo and
+-- candi instead of appearing as separate blotches around each node.
+local BRIDGE_NORTH = Vector3.new(-40, 11, -38)
+local ROUTES: { { Vector3 } } = {}
+do
+	local function route(...: any)
+		local pts = {}
+		for _, v in ipairs({ ... }) do
+			table.insert(pts, if typeof(v) == "Vector3" then v else PATH_NODES[v])
+		end
+		table.insert(ROUTES, pts)
+	end
+	route(1, 2, 3, 4) -- spawn trail down to the bridge
+	route(4, 5, 6, 7, 8) -- bridge to the village farm on the knoll
+	route(3, 9, 10, 11, 12) -- meadow to the lakeside dock
+	route(12, 13, 14) -- along the shore to the pendopo
+	route(14, 15, 16, 17, 18) -- up to the joglo terrace
+	route(18, 21, 20, 19) -- joglo along the highland ridge
+	route(BRIDGE_NORTH, 22, 23, 24, 25, 26) -- across the bridge up to the candi
+	route(24, 19) -- link between the two highland trails
+end
+
 local function getDistanceToPaths(x: number, z: number): number
-	local minDistSq = math.huge
-	for _, node in ipairs(PATH_NODES) do
-		local dSq = (x - node.X) ^ 2 + (z - node.Z) ^ 2
-		if dSq < minDistSq then
-			minDistSq = dSq
+	local best = math.huge
+	for _, pts in ipairs(ROUTES) do
+		for i = 1, #pts - 1 do
+			local ax, az = pts[i].X, pts[i].Z
+			local bx, bz = pts[i + 1].X, pts[i + 1].Z
+			local dx, dz = bx - ax, bz - az
+			local lenSq = dx * dx + dz * dz
+			local t = if lenSq > 0 then math.clamp(((x - ax) * dx + (z - az) * dz) / lenSq, 0, 1) else 0
+			local px, pz = ax + dx * t, az + dz * t
+			local dSq = (x - px) ^ 2 + (z - pz) ^ 2
+			if dSq < best then
+				best = dSq
+			end
 		end
 	end
-	return math.sqrt(minDistSq)
+	-- a little noise so the trail edge meanders instead of being ruler-straight
+	return math.sqrt(best) + math.noise(x * 0.09, z * 0.09, 2.2) * 1.1
 end
 
 --------------------------------------------------------------------------------
@@ -384,7 +416,7 @@ function TerrainBuilder.getTerrainMaterial(
 
 	-- 4. Path proximity: Worn Ground blending into meadow
 	local distPath = getDistanceToPaths(x, z)
-	if distPath <= 4.2 and slope <= 0.32 and hAboveWater > 2.0 then
+	if distPath <= 3.4 and slope <= 0.42 and hAboveWater > 2.0 then
 		return Enum.Material.Ground
 	end
 
